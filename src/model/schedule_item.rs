@@ -1,5 +1,6 @@
+use std::sync::Arc;
+
 use crate::model::LyricType;
-use std::path::PathBuf;
 
 #[derive(Clone, Debug)]
 pub enum SchItem {
@@ -10,7 +11,5 @@ pub enum SchItem {
     Verse {
         verses: Vec<String>,
     },
-    Img(PathBuf),
+    Img(String, Arc<[u8]>),
 }
-
-

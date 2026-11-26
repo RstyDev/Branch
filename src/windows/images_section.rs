@@ -1,0 +1,50 @@
+use std::sync::Arc;
+
+use eframe::egui::{self, Color32, Id, RichText};
+
+use crate::{components::selectable_text, model::{SchItem, Schedule}};
+
+pub struct ImagesSection {
+    images: Vec<(String, Arc<[u8]>)>,
+}
+
+impl ImagesSection {
+    pub fn new(images: Vec<(String, Arc<[u8]>)>) -> Self {
+        Self { images }
+    }
+    pub fn images(&self) -> &Vec<(String, Arc<[u8]>)> {
+        &self.images
+    }
+    pub fn ui(&mut self, ui: &mut egui::Ui, schedule: &mut Schedule) {
+        for (i,(img,bytes)) in self.images.iter().enumerate() {
+            if selectable_text(ui, Id::unique(format!("selectable_img_{}",i)), |ui|{
+                ui.label(match img
+                        .split("/")
+                        .last()
+                        .map(|s| s.split("\\").last())
+                        .flatten()
+                    {
+                        Some(s) => s,
+                        None => img.as_str(),
+                    });
+            }).double_clicked() {
+                schedule.items_mut().push(SchItem::Img(img.to_owned(), bytes.clone()));
+            }
+            // println!("{}",img);
+            // ui.label(
+            //     RichText::new(
+            //         match img
+            //             .split("/")
+            //             .last()
+            //             .map(|s| s.split("\\").last())
+            //             .flatten()
+            //         {
+            //             Some(s) => s,
+            //             None => img.as_str(),
+            //         },
+            //     )
+            //     .color(WHITE),
+            // );
+        }
+    }
+}

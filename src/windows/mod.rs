@@ -1,10 +1,12 @@
 mod add_song;
 mod branch;
+mod images_section;
 mod item_section;
 mod projection;
 mod songs_section;
 pub use add_song::*;
 pub use branch::*;
+pub use images_section::*;
 pub use item_section::*;
 pub use projection::*;
 pub use songs_section::*;

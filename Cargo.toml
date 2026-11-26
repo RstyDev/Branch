@@ -6,7 +6,10 @@ edition = "2024"
 [dependencies]
 display-info = "0.5.10"
 eframe = { version = "0.37.0", features = ["serde"] }
+ego-tree = "0.11.1"
 egui_extras = { version = "0.37.0", features = ["all_loaders"] }
+epub = "2.1.6"
 image = "0.25"
+scraper = "0.29.0"
 sqlx = { version = "0.9.1", features = ["sqlite","macros","runtime-tokio"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread"] }

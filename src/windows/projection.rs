@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use eframe::egui::{self, CentralPanel, Color32, Frame};
 
 use crate::{model::Schedule, windows::ItemSection};
@@ -7,15 +9,21 @@ pub struct Projection<'a> {
 }
 
 impl<'a> Projection<'a> {
-    pub fn ui(&mut self, ui: &mut egui::Ui, indexes: [usize;2]) {
+    pub fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        indexes: [usize; 2],
+        overlay: [f32; 2],
+        logo: Option<(&str, Arc<[u8]>)>,
+    ) {
         CentralPanel::default()
             .frame(Frame::default().fill(Color32::BLACK))
             .show(ui, |ui| {
                 // ui.label("Projection");
                 let item = &self.schedule.items()[indexes[0]];
-                let mut sect = ItemSection { item };
+                let mut sect = ItemSection { item, overlay };
 
-                sect.ui(ui, 65.0,indexes[1]);
+                sect.ui(ui, 65.0, indexes[1], logo);
             });
     }
 }

@@ -7,10 +7,7 @@ pub struct Schedule {
 
 impl Schedule {
     pub fn new(items: Vec<SchItem>) -> Self {
-        Self {
-            items,
-            
-        }
+        Self { items }
     }
     pub fn items(&self) -> &Vec<SchItem> {
         &self.items

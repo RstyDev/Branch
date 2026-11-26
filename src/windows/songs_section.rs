@@ -1,13 +1,9 @@
-use eframe::egui::{self, Color32, RichText};
-use sqlx::Sqlite;
-use tokio::{sync::oneshot::Receiver, task::JoinHandle};
+use eframe::egui::{self, Id, RichText};
 
-use crate::{db::AsyncState, libs::Pool, model::Song};
+use crate::{components::selectable_text, db::AsyncState, libs::Pool, model::{SchItem, Schedule, Song}};
 
 pub struct SongsSection {
-    // songs_task: JoinHandle<Result<Vec<Song>, sqlx::Error>>,
     state: AsyncState<Result<Vec<Song>, sqlx::Error>>,
-    selected: usize,
 }
 
 impl SongsSection {
@@ -15,33 +11,15 @@ impl SongsSection {
         let (tx, rx) = tokio::sync::oneshot::channel();
 
         let pool = pool.clone();
-        // let ctx = ctx.clone();
-
-        // tokio::spawn(async move {
-        //     let result = Song::get_all(&pool).await;
-
-        //     let _ = tx.send(result);
-
-        //     // ctx.request_repaint();
-        // });
 
         let state = AsyncState::Loading(rx);
         pool.rt.spawn(async move {
             let result = Song::get_all(pool.db.clone()).await;
             let _ = tx.send(result);
-
-            // ctx.request_repaint();
         });
-        // let songs_task = tokio::spawn({
-        //     let db = db.clone();
-
-        //     async move {
-        //         Song::get_all(&db).await
-        //     }
-        // });
-        Self { selected: 0, state }
+        Self { state }
     }
-    pub fn ui(&mut self, ui: &mut egui::Ui) {
+    pub fn ui(&mut self, ui: &mut egui::Ui, schedule: &mut Schedule) {
         match &mut self.state {
             AsyncState::Idle => {
                 println!("idle");
@@ -70,8 +48,14 @@ impl SongsSection {
             }
             AsyncState::Ready(result) => match result {
                 Ok(songs) => {
-                    for song in songs {
-                        ui.label(song.title());
+                    for (i,song) in songs.into_iter().enumerate() {
+                        if selectable_text(ui, Id::unique(format!("selectable_song_{}",i)), |ui|{
+                            ui.label(song.title());
+                        }).double_clicked(){
+                            schedule.items_mut().push(SchItem::Song { title: song.title().to_owned(), lyrics: song.lyrics.iter().map(|(t,s)|(*t,s.clone())).collect::<Vec<_>>() });
+                            // println!("clicked {}",song.title());
+                        }
+                        // ui.label(song.title());
                     }
                 }
 

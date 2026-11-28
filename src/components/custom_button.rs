@@ -1,4 +1,4 @@
-use eframe::egui::*;
+use eframe::egui::{self, *};
 
 pub fn custom_button(
     ui: &mut Ui,
@@ -17,6 +17,7 @@ pub fn custom_button(
 
     let response = ui
         .scope(|ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             frame.show(ui, |ui| add_contents(ui));
         })
         .response;
@@ -33,11 +34,7 @@ pub fn custom_button(
     response
 }
 
-pub fn selectable_text(
-    ui: &mut Ui,
-    id: Id,
-    add_contents: impl FnOnce(&mut Ui),
-) -> Response {
+pub fn selectable_text(ui: &mut Ui, id: Id, add_contents: impl FnOnce(&mut Ui)) -> Response {
     let frame = Frame::new()
         .fill(Color32::from_rgb(40, 40, 40))
         .corner_radius(4.0)

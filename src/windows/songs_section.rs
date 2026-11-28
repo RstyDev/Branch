@@ -1,25 +1,46 @@
-use eframe::egui::{self, Id, RichText};
+use eframe::egui::{self, Id};
 
-use crate::{components::selectable_text, db::AsyncState, libs::Pool, model::{SchItem, Schedule, Song}};
+use crate::{
+    components::selectable_text,
+    db::AsyncState,
+    libs::Pool,
+    model::{SchItem, Schedule, Song},
+};
 
 pub struct SongsSection {
     state: AsyncState<Result<Vec<Song>, sqlx::Error>>,
 }
 
 impl SongsSection {
-    pub fn new(pool: &Pool) -> Self {
-        let (tx, rx) = tokio::sync::oneshot::channel();
+    pub fn new(pool: &Result<Pool, String>) -> Self {
+        match pool {
+            Ok(pool) => {
+                let (tx, rx) = tokio::sync::oneshot::channel();
 
-        let pool = pool.clone();
+                let pool = pool.clone();
 
-        let state = AsyncState::Loading(rx);
-        pool.rt.spawn(async move {
-            let result = Song::get_all(pool.db.clone()).await;
-            let _ = tx.send(result);
-        });
-        Self { state }
+                let state = AsyncState::Loading(rx);
+                pool.rt.spawn(async move {
+                    let result = Song::get_all(&pool.db).await;
+                    // println!("{:#?}",result);
+                    let _ = tx.send(result);
+                });
+                Self { state }
+            }
+            Err(_) => Self {
+                state: AsyncState::Idle,
+            },
+        }
     }
     pub fn ui(&mut self, ui: &mut egui::Ui, schedule: &mut Schedule) {
+        println!(
+            "state: {}",
+            match &self.state {
+                AsyncState::Idle => "idle".to_string(),
+                AsyncState::Loading(_) => "loading".to_string(),
+                AsyncState::Ready(data) => format!("{:#?}", data),
+            }
+        );
         match &mut self.state {
             AsyncState::Idle => {
                 println!("idle");
@@ -48,11 +69,25 @@ impl SongsSection {
             }
             AsyncState::Ready(result) => match result {
                 Ok(songs) => {
-                    for (i,song) in songs.into_iter().enumerate() {
-                        if selectable_text(ui, Id::unique(format!("selectable_song_{}",i)), |ui|{
+                    for (i, song) in songs.into_iter().enumerate() {
+                        if selectable_text(ui, Id::unique(format!("selectable_song_{}", i)), |ui| {
                             ui.label(song.title());
-                        }).double_clicked(){
-                            schedule.items_mut().push(SchItem::Song { title: song.title().to_owned(), lyrics: song.lyrics.iter().map(|(t,s)|(*t,s.clone())).collect::<Vec<_>>() });
+                        })
+                        .double_clicked()
+                        {
+                            schedule.items_mut().push(SchItem::Song {
+                                title: song.title().to_owned(),
+                                lyrics: song
+                                    .order
+                                    .iter()
+                                    .cloned()
+                                    .filter_map(|lyric_type| {
+                                        song.lyrics
+                                            .get(&lyric_type)
+                                            .map(|res| (lyric_type, res.to_owned()))
+                                    })
+                                    .collect::<Vec<_>>(),
+                            });
                             // println!("clicked {}",song.title());
                         }
                         // ui.label(song.title());

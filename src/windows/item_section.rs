@@ -1,11 +1,16 @@
 use std::sync::Arc;
 
-use eframe::egui::{self, Color32, FontFamily, RichText};
+use eframe::egui::{self, FontFamily, RichText};
 
-use crate::{model::SchItem, windows::WHITE};
+use crate::{
+    libs::Chapter,
+    model::SchItem,
+    windows::{Configs, WHITE},
+};
 
 pub struct ItemSection<'a> {
     pub item: &'a SchItem,
+    pub bible: &'a Vec<(String, Vec<Chapter>)>,
     pub overlay: [f32; 2],
 }
 
@@ -16,7 +21,9 @@ impl<'a> ItemSection<'a> {
         text_size: f32,
         current: usize,
         logo: Option<(&str, Arc<[u8]>)>,
+        configs: &Configs,
     ) {
+        // println!("{:#?}",self.item);
         // ui.heading("Item Section");
         ui.centered_and_justified(|ui| {
             // if let Some((path, bytes)) = logo.clone() {
@@ -34,20 +41,35 @@ impl<'a> ItemSection<'a> {
                     egui::Image::from_bytes(path.to_owned(), bytes).max_size(ui.available_size()),
                 );
             } else {
-                ui.label(
-                    RichText::new(match self.item {
-                        SchItem::Verse { verses } => verses[current].as_str(),
-                        SchItem::Song { lyrics, title } => lyrics[current].1.as_str(),
-                        SchItem::Img(_, _) => unreachable!(),
-                    })
-                    .line_height(Some(text_size * 1.5))
-                    .font(egui::FontId {
-                        size: text_size,
-                        family: FontFamily::Proportional,
-                    })
-                    .strong()
-                    .color(WHITE),
-                );
+                if text_size > 0.0 {
+                    ui.label(
+                        RichText::new(match self.item {
+                            SchItem::Verse { verses } => {
+                                let verse = verses[current];
+                                self.bible[verse[0]].1[verse[1]].verses()[verse[2]]
+                                    .text()
+                                    .to_owned()
+                                // book.0.as_str()
+                            }
+                            SchItem::Song { lyrics, .. } => {
+                                let text = lyrics[current].1.as_str();
+                                if configs.capitalize {
+                                    text.to_uppercase()
+                                } else {
+                                    text.to_owned()
+                                }
+                            }
+                            SchItem::Img(_, _) => unreachable!(),
+                        })
+                        .line_height(Some(text_size * 1.5))
+                        .font(egui::FontId {
+                            size: text_size,
+                            family: FontFamily::Proportional,
+                        })
+                        .strong()
+                        .color(WHITE),
+                    );
+                }
             }
         });
         let painter = ui.layer_painter(egui::LayerId::new(
@@ -65,7 +87,7 @@ impl<'a> ItemSection<'a> {
             let alpha = (self.overlay[0].clamp(0.0, 1.0) * 255.0) as u8;
             let screen_rect = ui.max_rect();
 
-            egui::Area::new(egui::Id::new("logo_overlay"))
+            egui::Area::new(egui::Id::unique("logo_overlay"))
                 .order(egui::Order::Foreground)
                 .fixed_pos(screen_rect.min)
                 .interactable(false)

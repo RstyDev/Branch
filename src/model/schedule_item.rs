@@ -9,7 +9,7 @@ pub enum SchItem {
         lyrics: Vec<(LyricType, String)>,
     },
     Verse {
-        verses: Vec<String>,
+        verses: Vec<[usize; 3]>,
     },
     Img(String, Arc<[u8]>),
 }

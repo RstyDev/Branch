@@ -632,6 +632,8 @@ dependencies = [
  "epub",
  "image",
  "scraper",
+ "serde",
+ "serde_json",
  "sqlx",
  "tokio",
 ]

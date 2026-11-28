@@ -32,26 +32,54 @@ impl AddSong {
                 .labelled_by(title.id);
         });
         let rect = ui.available_rect_before_wrap();
-        let half_width = rect.width() / 2.0;
-        let half_height = rect.height() / 2.0;
-        let top_left = egui::Rect::from_min_size(rect.min, egui::vec2(half_width, half_height));
+        let third_width = rect.width() / 3.0;
+        let footer_height = 50.0;
+        let half_height = (rect.height() - footer_height) / 2.0;
+        let top_left = egui::Rect::from_min_size(rect.min, egui::vec2(third_width, half_height));
 
         let top_right = egui::Rect::from_min_size(
-            egui::pos2(rect.min.x + half_width, rect.min.y),
-            egui::vec2(half_width, half_height),
+            egui::pos2(rect.min.x + third_width, rect.min.y),
+            egui::vec2(third_width * 2.0, half_height),
         );
 
         let bottom_left = egui::Rect::from_min_size(
             egui::pos2(rect.min.x, rect.min.y + half_height),
-            egui::vec2(half_width, half_height),
+            egui::vec2(third_width, half_height),
         );
 
         let bottom_right = egui::Rect::from_min_size(
-            egui::pos2(rect.min.x + half_width, rect.min.y + half_height),
-            egui::vec2(half_width, half_height),
+            egui::pos2(rect.min.x + third_width, rect.min.y + half_height),
+            egui::vec2(third_width * 2.0, half_height),
+        );
+        let footer = egui::Rect::from_min_size(
+            egui::pos2(rect.min.x, rect.min.y + (half_height * 2.0)),
+            egui::vec2(rect.width(), footer_height),
         );
         ui.scope_builder(egui::UiBuilder::new().max_rect(top_left), |ui| {
-            ui.label("Top Left");
+            // ui.label("Top Left");
+            ui.vertical(|ui| {
+                for (lyric, _) in &self.song.lyrics {
+                    ui.horizontal(|ui| {
+                        ui.label(lyric.complete());
+                        if ui.button(">>").clicked() {
+                            self.song.order.push(lyric.clone());
+                        }
+                    });
+                }
+            });
+        });
+
+        ui.scope_builder(egui::UiBuilder::new().max_rect(top_right), |ui| {
+            // ui.label("Top Right");
+            ui.vertical(|ui| {
+                for lyric in &self.song.order {
+                    ui.label(lyric.complete());
+                }
+            });
+        });
+
+        ui.scope_builder(egui::UiBuilder::new().max_rect(bottom_left), |ui| {
+            // ui.label("Bottom Left");
             ComboBox::from_label("Sección")
                 .selected_text(self.current_type.string())
                 .show_ui(ui, |ui| {
@@ -70,7 +98,7 @@ impl AddSong {
                         .iter()
                         .filter(|l| l.0 == &self.current_type)
                         .count() as u8;
-                    println!("current count: {}", count);
+                    // println!("current count: {}", count);
                     self.song
                         .add_lyrics(self.current_type.with(count), self.input.take());
                     self.song.order.clear();
@@ -79,54 +107,43 @@ impl AddSong {
             });
         });
 
-        ui.scope_builder(egui::UiBuilder::new().max_rect(top_right), |ui| {
-            ui.label("Top Right");
-            ui.vertical(|ui| {
-                for lyric in &self.song.order {
-                    ui.label(lyric.complete());
-                }
-            });
-        });
-
-        ui.scope_builder(egui::UiBuilder::new().max_rect(bottom_left), |ui| {
-            ui.label("Bottom Left");
-            ui.vertical(|ui| {
-                for (lyric, _) in &self.song.lyrics {
-                    ui.horizontal(|ui| {
-                        ui.label(lyric.complete());
-                        if ui.button(">>").clicked() {
-                            self.song.order.push(lyric.clone());
-                        }
-                    });
-                }
-            });
-        });
-
         ui.scope_builder(egui::UiBuilder::new().max_rect(bottom_right), |ui| {
-            ui.label("Bottom Right");
+            // ui.label("Bottom Right");
 
             ui.separator();
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.label("All the sections:");
-                    for (lyric, text) in &self.song.lyrics {
-                        ui.label(format!("{} {}:\n{}", lyric.string(), lyric.num() + 1, text));
-                    }
+
+            egui::ScrollArea::vertical()
+                .id_salt("scrollable_lyrics")
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.label("All the sections:");
+                            for (lyric, text) in &self.song.lyrics {
+                                ui.label(format!(
+                                    "{} {}:\n{}",
+                                    lyric.string(),
+                                    lyric.num() + 1,
+                                    text
+                                ));
+                            }
+                        });
+                        ui.vertical(|ui| {
+                            ui.label("In order:");
+                            for id in &self.song.order {
+                                ui.label(format!(
+                                    "{} {}:\n{}",
+                                    id.string(),
+                                    id.num() + 1,
+                                    self.song.lyrics[id]
+                                ));
+                            }
+                        });
+                    });
                 });
-                ui.vertical(|ui| {
-                    ui.label("In order:");
-                    for id in &self.song.order {
-                        ui.label(format!(
-                            "{} {}:\n{}",
-                            id.string(),
-                            id.num() + 1,
-                            self.song.lyrics[id]
-                        ));
-                    }
-                });
-            });
             ui.separator();
-            if ui.button("Save").clicked() {
+        });
+        ui.scope_builder(egui::UiBuilder::new().max_rect(footer), |ui| {
+            if ui.button("Save").clicked() && !self.title.is_empty() {
                 self.song.set_title(self.title.take());
                 println!(
                     "Saving song: {} with lyrics: \n{:#?}",

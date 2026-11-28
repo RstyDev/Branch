@@ -2,10 +2,15 @@ use std::sync::Arc;
 
 use eframe::egui::{self, CentralPanel, Color32, Frame};
 
-use crate::{model::Schedule, windows::ItemSection};
+use crate::{
+    libs::Chapter,
+    model::Schedule,
+    windows::{Configs, ItemSection},
+};
 
 pub struct Projection<'a> {
     pub schedule: &'a Schedule,
+    pub bible: &'a Vec<(String, Vec<Chapter>)>,
 }
 
 impl<'a> Projection<'a> {
@@ -15,15 +20,20 @@ impl<'a> Projection<'a> {
         indexes: [usize; 2],
         overlay: [f32; 2],
         logo: Option<(&str, Arc<[u8]>)>,
+        configs: &Configs,
     ) {
         CentralPanel::default()
             .frame(Frame::default().fill(Color32::BLACK))
             .show(ui, |ui| {
                 // ui.label("Projection");
-                let item = &self.schedule.items()[indexes[0]];
-                let mut sect = ItemSection { item, overlay };
-
-                sect.ui(ui, 65.0, indexes[1], logo);
+                if let Some(item) = self.schedule.items().get(indexes[0]) {
+                    let mut sect = ItemSection {
+                        item,
+                        overlay,
+                        bible: self.bible,
+                    };
+                    sect.ui(ui, configs.font_size, indexes[1], logo, configs);
+                }
             });
     }
 }

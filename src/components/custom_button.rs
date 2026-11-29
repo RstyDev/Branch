@@ -23,8 +23,12 @@ pub fn custom_button(
         .response;
     let response = ui.interact(response.rect, id, Sense::click());
     if response.hovered() {
-        ui.painter()
-            .rect_filled(response.rect, 8.0, Color32::from_rgb(50, 50, 50));
+        ui.painter().rect_filled(
+            response.rect,
+            8.0,
+            Color32::from_white_alpha(15),
+        );
+
         ui.set_cursor_icon(CursorIcon::PointingHand);
     }
     // if selected {
@@ -47,8 +51,12 @@ pub fn selectable_text(ui: &mut Ui, id: Id, add_contents: impl FnOnce(&mut Ui)) 
         .response;
     let response = ui.interact(response.rect, id, Sense::click());
     if response.hovered() {
-        ui.painter()
-            .rect_filled(response.rect, 8.0, Color32::from_rgb(70, 70, 70));
+        ui.painter().rect_filled(
+            response.rect,
+            8.0,
+            Color32::from_white_alpha(15),
+        );
+    
         ui.set_cursor_icon(CursorIcon::PointingHand);
     }
     // if selected {

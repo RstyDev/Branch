@@ -199,9 +199,7 @@ pub fn load_image_paths() -> Vec<(String, Arc<[u8]>)> {
         .filter_map(|path| {
             let p = path.to_string_lossy().replace('\\', "/");
 
-            fs::read(&path)
-                .ok()
-                .map(|bytes| (p, Arc::from(bytes)))
+            fs::read(&path).ok().map(|bytes| (p, Arc::from(bytes)))
         })
         .collect()
 }

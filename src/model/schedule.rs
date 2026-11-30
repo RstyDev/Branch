@@ -3,11 +3,15 @@ use crate::model::SchItem;
 #[derive(Clone, Debug, Default)]
 pub struct Schedule {
     items: Vec<SchItem>,
+    selected: Option<usize>,
 }
 
 impl Schedule {
     pub fn new(items: Vec<SchItem>) -> Self {
-        Self { items }
+        Self {
+            items,
+            selected: None,
+        }
     }
     pub fn items(&self) -> &Vec<SchItem> {
         &self.items
@@ -17,5 +21,11 @@ impl Schedule {
     }
     pub fn set_items(&mut self, items: Vec<SchItem>) {
         self.items = items;
+    }
+    pub fn selected(&self) -> Option<usize> {
+        self.selected
+    }
+    pub fn select(&mut self, selected: Option<usize>) {
+        self.selected = selected;
     }
 }

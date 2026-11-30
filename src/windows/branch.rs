@@ -6,13 +6,18 @@ use eframe::egui::{
 use epub::doc::EpubDoc;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
-use std::{fs::{self, File}, path::PathBuf, rc::Rc, sync::Arc};
+use std::{
+    fs::{self, File},
+    path::PathBuf,
+    rc::Rc,
+    sync::Arc,
+};
 
 use crate::{
     components::custom_button,
     libs::{
-        Chapter, Pool, VerseRange, extract_chapters, load_image_paths,
-        parse_reference, selection_to_string, write_json,
+        Chapter, Pool, VerseRange, extract_chapters, load_image_paths, parse_reference,
+        selection_to_string, write_json,
     },
     model::{SchItem, Schedule},
     windows::{AddSong, ImagesSection, ItemSection, Projection, SongsSection},
@@ -66,13 +71,10 @@ enum FourthTab {
 
 impl Branch {
     pub fn new(
-        // name: String,
         project: bool,
         projection_position: Option<DisplayInfo>,
         logo_path: Option<String>,
     ) -> Self {
-        // let mut first_hash = vec![];
-        // let mut sec_hash = vec![];
         let path = PathBuf::from("./assets/bible/bible.epub");
         let mut error_message = None;
         if let Some(parent) = path.parent() {
@@ -80,9 +82,8 @@ impl Branch {
                 error_message = Some(e.to_string());
             }
             if let Err(e) = fs::create_dir_all("./assets/db") {
-                error_message = Some(format!("couldn't create db directory {}",e.to_string()));
+                error_message = Some(format!("couldn't create db directory {}", e.to_string()));
             }
-
         }
         let rt = Rc::new(tokio::runtime::Runtime::new().unwrap());
         let db = rt.block_on(async {
@@ -100,22 +101,21 @@ impl Branch {
         }
         let songs_section = SongsSection::new(&pool);
 
-        let file = match File::open(CONF_PATH){
+        let file = match File::open(CONF_PATH) {
             Ok(file) => Some(file),
             Err(_) => {
-                if let Some(path) = PathBuf::from(CONF_PATH).parent() && let Err(e) = fs::create_dir_all(path) {
+                if let Some(path) = PathBuf::from(CONF_PATH).parent()
+                    && let Err(e) = fs::create_dir_all(path)
+                {
                     error_message = Some(e.to_string());
                 }
                 None
-            },
+            }
         };
         let configs: Configs = file
             .map(|f| serde_json::from_reader(f).ok())
             .flatten()
             .unwrap_or_default();
-
-        // let data: User = serde_json::from_reader(file)
-        //     .expect("Failed to parse JSON");
 
         let mut books = Vec::new();
         let mut epub = EpubDoc::new(&path);
@@ -151,81 +151,10 @@ impl Branch {
             }
         }
 
-        // println!("EPUB loaded successfully");
-
-        // Metadata
-        // if let Some(title) = epub.mdata("title") {
-        //     println!("Title: {:#?}", title);
-        // }
-
-        // Leer el recurso/capítulo actual
-        // if let Some((content, mime)) = epub.get_current() {
-        //     println!("MIME: {}", mime);
-
-        //     if let Ok(html) = String::from_utf8(content) {
-        //         println!("{}", html);
-        //     }
-        // }
-        // for (book,chapters) in &books {
-        //     println!("{} with len {}\n{:#?}",book,book.len(),chapters.into_iter().map(|c|c.number()).collect::<Vec<_>>());
-        // }
         let images = load_image_paths();
-        // println!("Images: {:#?}",images);
 
-//         first_hash.push((
-//             LyricType::Verse(0),
-//             String::from(
-//                 "Espíritu de Dios que muestras mi maldad
-// Revela tu verdad, para vivir en santidad
-// Transforma mi interior con tu presencia, oh Dios
-// Enséñame a caminar y hacer tu voluntad",
-//             ),
-//         ));
-//         first_hash.push((
-//             LyricType::Chorus(0),
-//             String::from(
-//                 "Santifícame cada día más
-// quiero obedecer tu palabra",
-//             ),
-//         ));
-//         first_hash.push((
-//             LyricType::Verse(1),
-//             String::from(
-//                 "Espíritu de amor, en mi debilidad
-// Pon el querer como el hacer para vivir en santidad
-// Se mi consolador en medio del dolor
-// Ayúdame a perseverar y la carrera terminar",
-//             ),
-//         ));
-//         sec_hash.push((
-//             LyricType::Chorus(0),
-//             String::from(
-//                 "Santifícame cada día más
-// quiero obedecer tu palabra",
-//             ),
-//         ));
-        // let path = std::fs::canonicalize("./assets/Proof.png").unwrap();
-        // let path = format_pathbuf(path);
-        // let path = "./assets/Proof.png".to_string();
-
-        // let bytes = std::fs::read(&path).expect("couldn't read").into();
-        // let items = vec![
-            // SchItem::Verse {
-            //     verses: vec![[0,2,2],[0,2,3],[0,3,0]],
-            // },
-            // SchItem::Song {
-            //     title: String::from("first song"),
-            //     lyrics: first_hash,
-            // },
-            // SchItem::Song {
-            //     title: String::from("second song"),
-            //     lyrics: sec_hash,
-            // },
-            // SchItem::Img(path, bytes),
-        // ];
         let schedule = Schedule::new(vec![]);
 
-        // let bytes = std::fs::read(&path).expect("couldn't read").into();
         Self {
             // name,
             projection: project,
@@ -239,11 +168,9 @@ impl Branch {
             images_section: ImagesSection::new(images),
             opacity: [0.0, 0.0],
             show_overlay: [false, false],
-            logo: logo_path.map(|p| {
-                std::fs::read(&p).ok().map(|b|{
-                    (p, b.into())
-                })
-            }).flatten(),
+            logo: logo_path
+                .map(|p| std::fs::read(&p).ok().map(|b| (p, b.into())))
+                .flatten(),
             bible: books,
             fourth: FourthTab::Songs,
             selected_verse: [0, 0],
@@ -318,13 +245,6 @@ impl eframe::App for Branch {
                 ui.request_repaint();
             }
         }
-        // for opacity in &mut self.opacity {
-        //     if *opacity < target {
-
-        //     }
-        // }
-        // println!("selected verse: {:#?}",self.verse_selection);
-
         fonts.font_data.insert(
             "noto_sans".to_owned(),
             egui::FontData::from_static(include_bytes!(
@@ -340,11 +260,6 @@ impl eframe::App for Branch {
             .insert(0, "noto_sans".to_owned());
 
         ui.set_fonts(fonts);
-
-        //self.bible[self.selected_verse[0]].1[self.selected_verse[1]]
-        // if self.selected_verse[1] >= self.bible[self.selected_verse[0]].1.len() {
-        //     self.selected_verse[1] = 0;
-        // }
         CentralPanel::default().show(ui, |ui| {
             let rect = ui.available_rect_before_wrap();
             let header_height = rect.height() / 5.0;
@@ -440,53 +355,118 @@ impl eframe::App for Branch {
                 egui::UiBuilder::new().max_rect(rects[1].shrink(padding)),
                 |ui| {
                     ui.label(RichText::new("Schedule:").size(20.0).color(WHITE));
-                    ui.vertical(|ui| {
-                        for i in 0..self.schedule.items().len() {
-                            // println!("selected: {}, i: {}", self.schedule.current_item, i);
-                            let button = custom_button(
-                                ui,
-                                Id::unique(format!("item-button-{}", i)),
-                                |ui| {
-                                    ui.label(
-                                        RichText::new(if i < self.schedule.items().len() {
-                                            match self.schedule.items()[i].clone() {
-                                                SchItem::Verse { verses } => {
-                                                    selection_to_string(&verses, &self.bible)
-                                                        .unwrap_or("...".to_string())
-                                                }
-                                                SchItem::Img(path, _) => format!("File: {}", path),
-                                                SchItem::Song { title, .. } => {
-                                                    format!("Song: {}", title)
-                                                }
-                                            }
-                                        } else {
-                                            String::from("...")
-                                        })
-                                        .color(WHITE),
+                    egui::ScrollArea::vertical()
+                        .id_salt("schedule_scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            let mut clicked = false;
+                            
+                            for i in 0..self.schedule.items().len() {
+                                ui.horizontal(|ui| {
+                                    // let response = ui.button(format!("TEST {i}"));
+
+                                    // println!(
+                                    //     "{i}: rect={:?}, hovered={}, contains_pointer={}",
+                                    //     response.rect,
+                                    //     response.hovered(),
+                                    //     response.contains_pointer(),
+                                    // );
+                                    let button = custom_button(
+                                        ui,
+                                        ui.make_persistent_id(("item-button-", i)),
+                                        |ui| {
+                                            ui.label(
+                                                RichText::new(if i < self.schedule.items().len() {
+                                                    match self.schedule.items()[i].clone() {
+                                                        SchItem::Verse { verses } => {
+                                                            selection_to_string(
+                                                                &verses,
+                                                                &self.bible,
+                                                            )
+                                                            .unwrap_or("...".to_string())
+                                                        }
+                                                        SchItem::Img(path, _) => {
+                                                            format!("File: {}", path)
+                                                        }
+                                                        SchItem::Song { title, .. } => {
+                                                            format!("Song: {}", title)
+                                                        }
+                                                    }
+                                                } else {
+                                                    String::from("...")
+                                                })
+                                                .color(WHITE),
+                                            );
+                                        },
+                                        self.preview_indexes[0] == i,
                                     );
-                                },
-                                self.preview_indexes[0] == i,
-                            );
-                            if button.double_clicked() {
-                                self.preview_indexes[0] = i;
-                                self.preview_indexes[1] = 0;
+                                    if self.schedule.selected().map(|s| s == i).unwrap_or_default()
+                                    {
+                                        if custom_button(
+                                            ui,
+                                            ui.make_persistent_id(("up-", i)),
+                                            |ui| {
+                                                ui.label("▲");
+                                            },
+                                            false,
+                                        )
+                                        .clicked()
+                                            && i > 0
+                                        {
+                                            println!(
+                                                "up swap({:#?},{:#?})",
+                                                self.schedule.items()[i].short(),
+                                                self.schedule.items()[i - 1].short()
+                                            );
+                                            self.schedule.select(Some(i-1));
+                                            self.schedule.items_mut().swap(i, i - 1);
+                                        }
+                                        if custom_button(
+                                            ui,
+                                            ui.make_persistent_id(("down-", i)),
+                                            |ui| {
+                                                ui.label("▼");
+                                            },
+                                            false,
+                                        )
+                                        .clicked()
+                                            && i + 1 < self.schedule.items().len()
+                                        {
+                                            println!(
+                                                "down swap({:#?},{:#?})",
+                                                self.schedule.items()[i].short(),
+                                                self.schedule.items()[i + 1].short()
+                                            );
+                                            self.schedule.select(Some(i+1));
+                                            self.schedule.items_mut().swap(i, i + 1);
+                                        }
+                                    }
+                                    if button.double_clicked() {
+                                        self.preview_indexes[0] = i;
+                                        self.preview_indexes[1] = 0;
+                                    }
+                                    if button.middle_clicked() {
+                                        self.schedule.items_mut().remove(i);
+                                    }
+                                    if button.clicked() {
+                                        self.schedule.select(Some(i));
+                                        clicked = true;
+                                    }
+                                    // if button.clicked_elsewhere()
+                                    //     && !clicked
+                                    //     && self.schedule.selected().is_some()
+                                    // {
+                                    //     self.schedule.select(None);
+                                    // }
+                                });
                             }
-                            if button.middle_clicked() {
-                                self.schedule.items_mut().remove(i);
+                            let clicked_anywhere = ui.input(|i|i.pointer.primary_clicked());
+                            if clicked_anywhere && !clicked {
+                                self.schedule.select(None);
                             }
-                        }
-                        // ui.horizontal(|ui| {
-                        //     if ui.button("<").clicked() {
-                        //         self.indexes[0] -= 1;
-                        //     }
-                        //     if ui.button(">").clicked() {
-                        //         self.indexes[0] += 1;
-                        //     }
-                        // });
-                    });
+                        });
                 },
             );
-
             ui.scope_builder(
                 egui::UiBuilder::new().max_rect(rects[2].shrink(padding)),
                 |ui| {
@@ -508,10 +488,7 @@ impl eframe::App for Branch {
                                                 {
                                                     let button = custom_button(
                                                         ui,
-                                                        Id::unique(format!(
-                                                            "lyric-preview-button-{}",
-                                                            i
-                                                        )),
+                                                        ui.make_persistent_id(("lyric-preview-button-", i)),
                                                         |ui| {
                                                             ui.label(
                                                                 RichText::new(text.as_str())
@@ -539,7 +516,7 @@ impl eframe::App for Branch {
                                                 .unwrap_or("...".to_string());
                                             let button = custom_button(
                                                 ui,
-                                                Id::unique(format!("verse-preview-button-{}", i)),
+                                                ui.make_persistent_id(("verse-preview-button-", i)),
                                                 |ui| {
                                                     ui.label(RichText::new(rich_text).color(WHITE));
                                                 },
@@ -557,7 +534,7 @@ impl eframe::App for Branch {
                                     SchItem::Img(path_buf, _) => {
                                         let button = custom_button(
                                             ui,
-                                            Id::unique(String::from("img-preview-button")),
+                                            ui.make_persistent_id("img-preview-button-"),
                                             |ui| {
                                                 ui.label(
                                                     RichText::new(
@@ -600,7 +577,7 @@ impl eframe::App for Branch {
                         ui.add_space(ui.available_width() - 150.0);
                         if custom_button(
                             ui,
-                            Id::unique("logo-toggle"),
+                            ui.make_persistent_id("logo-toggle"),
                             |ui| {
                                 ui.label(RichText::new("Logo").color(WHITE));
                             },
@@ -614,7 +591,7 @@ impl eframe::App for Branch {
                         }
                         if custom_button(
                             ui,
-                            Id::unique("curtain-toggle"),
+                            ui.make_persistent_id("curtain-toggle"),
                             |ui| {
                                 ui.label(RichText::new("Curtain").color(WHITE));
                             },
@@ -637,7 +614,8 @@ impl eframe::App for Branch {
                         egui::ScrollArea::vertical()
                             .id_salt("live_scroll")
                             .auto_shrink([false, false])
-                            .show(ui, |ui| match item {
+                            .show(ui, |ui| 
+                                match item {
                                 SchItem::Song { title, lyrics } => {
                                     ui.label(title.as_str());
                                     ui.with_layout(
@@ -646,7 +624,7 @@ impl eframe::App for Branch {
                                             for (i, (_, text)) in lyrics.into_iter().enumerate() {
                                                 if custom_button(
                                                     ui,
-                                                    Id::unique(format!("lyric-button-{}", i)),
+                                                    ui.make_persistent_id(("lyric-button", i)),
                                                     |ui| {
                                                         ui.label(
                                                             RichText::new(text.as_str())
@@ -665,25 +643,24 @@ impl eframe::App for Branch {
                                 }
                                 SchItem::Verse { verses } => {
                                     ui.label(&self.bible[verses[0][0]].0);
-                                    
-                                        for (i, text) in verses.into_iter().enumerate() {
-                                            let vec = vec![text.to_owned()];
-                                            let rich_text = selection_to_string(&vec, &self.bible)
-                                                .unwrap_or("...".to_string());
-                                            if custom_button(
-                                                ui,
-                                                Id::unique(format!("verse-button-{}", i)),
-                                                |ui| {
-                                                    ui.label(RichText::new(rich_text).color(WHITE));
-                                                },
-                                                self.indexes[1] == i,
-                                            )
-                                            .clicked()
-                                            {
-                                                self.indexes[1] = i;
-                                            }
+
+                                    for (i, text) in verses.into_iter().enumerate() {
+                                        let vec = vec![text.to_owned()];
+                                        let rich_text = selection_to_string(&vec, &self.bible)
+                                            .unwrap_or("...".to_string());
+                                        if custom_button(
+                                            ui,
+                                            ui.make_persistent_id(("verse-button", i)),
+                                            |ui| {
+                                                ui.label(RichText::new(rich_text).color(WHITE));
+                                            },
+                                            self.indexes[1] == i,
+                                        )
+                                        .clicked()
+                                        {
+                                            self.indexes[1] = i;
                                         }
-                                    
+                                    }
                                 }
                                 SchItem::Img(path_buf, _) => {
                                     ui.label(
@@ -711,7 +688,7 @@ impl eframe::App for Branch {
                     ui.horizontal(|ui| {
                         if custom_button(
                             ui,
-                            Id::unique("song-tab"),
+                            ui.make_persistent_id("song-tab"),
                             |ui| {
                                 ui.label(RichText::new("Songs").color(WHITE));
                             },
@@ -724,7 +701,7 @@ impl eframe::App for Branch {
                         }
                         if custom_button(
                             ui,
-                            Id::unique("images-tab"),
+                            ui.make_persistent_id("images-tab"),
                             |ui| {
                                 ui.label(RichText::new("Images").color(WHITE));
                             },
@@ -737,7 +714,7 @@ impl eframe::App for Branch {
                         }
                         if custom_button(
                             ui,
-                            Id::unique("bible-tab"),
+                            ui.make_persistent_id("bible-tab"),
                             |ui| {
                                 ui.label(RichText::new("Bible").color(WHITE));
                             },
@@ -814,7 +791,7 @@ impl eframe::App for Branch {
                                 let selected = selection_to_string(selection, &self.bible);
                                 if custom_button(
                                     ui,
-                                    Id::unique("selected-verse-button"),
+                                    ui.make_persistent_id("selected-verse-button"),
                                     |ui| {
                                         ui.label(RichText::new(
                                             selected.unwrap_or("...".to_string()),

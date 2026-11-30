@@ -6,10 +6,7 @@ mod windows;
 
 use display_info::DisplayInfo;
 
-use crate::{
-    libs::load_logo_path,
-    windows::Branch,
-};
+use crate::{libs::load_logo_path, windows::Branch};
 
 fn main() -> eframe::Result {
     let path = load_logo_path();
@@ -32,7 +29,6 @@ fn main() -> eframe::Result {
         .map(|d| d.into_iter().find(|d| !d.is_primary))
         .ok()
         .flatten();
-    
 
     eframe::run_native(
         "Branch",

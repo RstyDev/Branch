@@ -13,3 +13,15 @@ pub enum SchItem {
     },
     Img(String, Arc<[u8]>),
 }
+
+impl SchItem {
+    pub fn short(&self) -> String {
+        match self {
+            SchItem::Song { title, .. } => title.clone(),
+            SchItem::Verse { verses } => {
+                format!("{:?}, {:?}, {:?}", verses[0], verses[1], verses[2])
+            }
+            SchItem::Img(url, _) => url.clone(),
+        }
+    }
+}

@@ -33,14 +33,14 @@ impl SongsSection {
         }
     }
     pub fn ui(&mut self, ui: &mut egui::Ui, schedule: &mut Schedule) {
-        println!(
-            "state: {}",
-            match &self.state {
-                AsyncState::Idle => "idle".to_string(),
-                AsyncState::Loading(_) => "loading".to_string(),
-                AsyncState::Ready(data) => format!("{:#?}", data),
-            }
-        );
+        // println!(
+        //     "state: {}",
+        //     match &self.state {
+        //         AsyncState::Idle => "idle".to_string(),
+        //         AsyncState::Loading(_) => "loading".to_string(),
+        //         AsyncState::Ready(data) => format!("{:#?}", data),
+        //     }
+        // );
         match &mut self.state {
             AsyncState::Idle => {
                 println!("idle");

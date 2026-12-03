@@ -26,13 +26,13 @@ impl<'a> Projection<'a> {
             .frame(Frame::default().fill(Color32::BLACK))
             .show(ui, |ui| {
                 // ui.label("Projection");
-                if let Some(item) = self.schedule.items().get(indexes[0]) {
+                if let Some(item) = self.schedule.items().get(indexes[0]).cloned() {
                     let mut sect = ItemSection {
                         item,
                         overlay,
                         bible: self.bible,
                     };
-                    sect.ui(ui, configs.font_size, indexes[1], logo, configs);
+                    sect.ui(ui, configs.font_size, indexes[1], logo, configs, || ());
                 }
             });
     }

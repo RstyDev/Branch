@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use eframe::egui::{self, Id};
+use eframe::egui;
 
 use crate::{
     components::selectable_text,
@@ -20,7 +20,7 @@ impl ImagesSection {
     // }
     pub fn ui(&mut self, ui: &mut egui::Ui, schedule: &mut Schedule) {
         for (i, (img, bytes)) in self.images.iter().enumerate() {
-            if selectable_text(ui, Id::unique(format!("selectable_img_{}", i)), |ui| {
+            if selectable_text(ui, ui.make_persistent_id(("selectable_img_{}", i)), |ui| {
                 ui.label(
                     match img
                         .split("/")
@@ -33,6 +33,7 @@ impl ImagesSection {
                     },
                 );
             })
+            .on_hover_text("Doble click para agregar")
             .double_clicked()
             {
                 schedule

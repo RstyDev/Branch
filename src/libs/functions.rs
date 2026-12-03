@@ -87,7 +87,7 @@ pub fn parse_reference(book_index: usize, input: &str) -> Option<VerseRange> {
 
 pub fn selection_to_string(
     selection: &VerseRange,
-    bible: &Vec<(String, Vec<Chapter>)>,
+    bible: &[(String, Vec<Chapter>)],
 ) -> Option<String> {
     let first_sel = selection.first()?;
 

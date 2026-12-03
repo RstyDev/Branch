@@ -1,4 +1,4 @@
-use eframe::egui::{self, Id};
+use eframe::egui;
 
 use crate::{
     components::selectable_text,
@@ -70,9 +70,14 @@ impl SongsSection {
             AsyncState::Ready(result) => match result {
                 Ok(songs) => {
                     for (i, song) in songs.into_iter().enumerate() {
-                        if selectable_text(ui, Id::unique(format!("selectable_song_{}", i)), |ui| {
-                            ui.label(song.title());
-                        })
+                        if selectable_text(
+                            ui,
+                            ui.make_persistent_id(("selectable_song_{}", i)),
+                            |ui| {
+                                ui.label(song.title());
+                            },
+                        )
+                        .on_hover_text("Doble click para agregar")
                         .double_clicked()
                         {
                             schedule.items_mut().push(SchItem::Song {

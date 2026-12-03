@@ -3,8 +3,8 @@ use eframe::egui::{self, *};
 pub fn custom_button(
     ui: &mut Ui,
     id: Id,
-    add_contents: impl FnOnce(&mut Ui),
     selected: bool,
+    add_contents: impl FnOnce(&mut Ui),
 ) -> Response {
     let frame = Frame::new()
         .fill(if selected {

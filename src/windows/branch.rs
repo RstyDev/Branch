@@ -1,7 +1,8 @@
+use chrono::NaiveTime;
 use display_info::DisplayInfo;
 use eframe::egui::{
-    self, CentralPanel, Color32, ComboBox, Id, Rect, RichText, Ui, ViewportBuilder, ViewportId,
-    WindowLevel,
+    self, CentralPanel, Color32, ComboBox, FontFamily, Rect, RichText, Ui, ViewportBuilder,
+    ViewportId, WindowLevel,
 };
 use epub::doc::EpubDoc;
 use serde::{Deserialize, Serialize};
@@ -19,11 +20,13 @@ use crate::{
         Chapter, Pool, VerseRange, extract_chapters, load_image_paths, parse_reference,
         selection_to_string, write_json,
     },
-    model::{SchItem, Schedule},
+    model::{BibleVerse, MenuOptions, SchItem, Schedule},
     windows::{AddSong, ImagesSection, ItemSection, Projection, SongsSection},
 };
 
 pub const WHITE: Color32 = Color32::WHITE;
+pub const BLACK: Color32 = Color32::BLACK;
+pub const LIGHT_GRAY: Color32 = Color32::from_rgb(150, 150, 150);
 const CONF_PATH: &str = "./assets/configs/conf.json";
 
 // #[derive(Default)]
@@ -40,7 +43,7 @@ pub struct Branch {
     fourth: FourthTab,
     images_section: ImagesSection,
     opacity: [f32; 2], //0 -> Logo. 1 -> Curtain
-    show_overlay: [bool; 2],
+    show_overlay: [bool; 2], //0 -> Logo. 1 -> Curtain
     logo: Option<(String, Arc<[u8]>)>,
     bible: Vec<(String, Vec<Chapter>)>,
     selected_verse: [usize; 2],
@@ -48,6 +51,11 @@ pub struct Branch {
     verse_selection: Option<VerseRange>,
     error_message: Option<String>,
     configs: Configs,
+    timer_selection: Option<([u8; 3], [String; 2])>,
+    menu_options: MenuOptions,
+    direct_curtain: bool,
+    // time: [u8; 3],
+    // timer_messages: [String; 2],
 }
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Configs {
@@ -160,7 +168,6 @@ impl Branch {
             projection: project,
             projection_position,
             schedule,
-            add_song: None,
             pool,
             songs_section,
             preview_indexes: [0, 0],
@@ -175,9 +182,15 @@ impl Branch {
             fourth: FourthTab::Songs,
             selected_verse: [0, 0],
             verse_selector_text: String::new(),
-            verse_selection: None,
             error_message,
             configs,
+            add_song: None,
+            verse_selection: None,
+            timer_selection: None,
+            menu_options: Default::default(),
+            direct_curtain: false,
+            // time: [0, 0, 0],
+            // timer_messages: [String::new(),String::new()],
         }
     }
 
@@ -219,12 +232,6 @@ impl Branch {
 impl eframe::App for Branch {
     fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
         let mut fonts = egui::FontDefinitions::default();
-        let target = [
-            if self.show_overlay[0] { 1.0 } else { 0.0 },
-            if self.show_overlay[1] { 1.0 } else { 0.0 },
-        ];
-        let dt = ui.input(|i| i.stable_dt);
-        let speed = dt / 0.5;
         if ui.input(|i| i.viewport().close_requested()) {
             if let Ok(pool) = &self.pool {
                 let conf = self.configs.clone();
@@ -235,22 +242,53 @@ impl eframe::App for Branch {
                 });
             }
         }
-
-        for i in 0..self.opacity.len() {
-            if self.opacity[i] < target[i] {
-                self.opacity[i] = (self.opacity[i] + speed).min(target[i]);
-                ui.request_repaint();
-            } else if self.opacity[i] > target[i] {
-                self.opacity[i] = (self.opacity[i] - speed).max(target[i]);
-                ui.request_repaint();
+        
+        if !self.direct_curtain {
+            let target = [
+                if self.show_overlay[0] { 1.0 } else { 0.0 },
+                if self.show_overlay[1] { 1.0 } else { 0.0 },
+            ];
+            let dt = ui.input(|i| i.stable_dt);
+            let speed = dt / 0.5;
+            for i in 0..self.opacity.len() {
+                if self.opacity[i] < target[i] {
+                    self.opacity[i] = (self.opacity[i] + speed).min(target[i]);
+                    ui.request_repaint();
+                } else if self.opacity[i] > target[i] {
+                    self.opacity[i] = (self.opacity[i] - speed).max(target[i]);
+                    ui.request_repaint();
+                } 
+    
             }
+        } else {
+            self.opacity[0] = self.show_overlay[0].then_some(1.0).unwrap_or_default();
+            self.opacity[1] = self.show_overlay[1].then_some(1.0).unwrap_or_default();
         }
+        println!("{:#?} - {}",self.opacity,self.direct_curtain);
+        
+        
         fonts.font_data.insert(
             "noto_sans".to_owned(),
             egui::FontData::from_static(include_bytes!(
                 "../../assets/Noto_Sans/static/NotoSans-Regular.ttf"
             ))
             .into(),
+        );
+        fonts.font_data.insert(
+            "noto_sans_bold".to_owned(),
+            egui::FontData::from_static(include_bytes!(
+                "../../assets/Noto_Sans/static/NotoSans-Bold.ttf"
+            ))
+            .into(),
+        );
+        fonts.families.insert(
+            FontFamily::Name("noto_sans".into()),
+            vec!["noto_sans".into()],
+        );
+
+        fonts.families.insert(
+            FontFamily::Name("noto_sans_bold".into()),
+            vec!["noto_sans_bold".into()],
         );
 
         fonts
@@ -321,13 +359,116 @@ impl eframe::App for Branch {
             ui.scope_builder(
                 egui::UiBuilder::new().max_rect(rects[0].shrink(padding)),
                 |ui| {
-                    if ui.button("Add Song").clicked() {
-                        self.add_song = Some(AddSong::new(self.pool.as_ref().unwrap().clone()));
+                    let mut clicked = false;
+                    let clicked_anywhere = ui.input(|i| i.pointer.primary_clicked());
+                    ui.horizontal(|ui|{
+                        //Agenda
+                        if custom_button(ui, ui.make_persistent_id("schedule_menu_button"),
+                        self.menu_options == MenuOptions::Schedule,
+                         |ui|{
+                            ui.label("Agenda");
+                        }
+                     ).clicked() {
+                            self.menu_options = match self.menu_options {
+                                MenuOptions::Schedule => MenuOptions::None,
+                                _ => MenuOptions::Schedule
+                            };
+                            clicked = true;
+                        }
+                        //Base de Datos
+                        if custom_button(ui, ui.make_persistent_id("database_menu_button"),
+                        self.menu_options == MenuOptions::DataBase,
+                        |ui|{
+                            ui.label("Base de Datos");   
+                        },
+                    ).clicked() {
+                            self.menu_options = match self.menu_options {
+                                MenuOptions::DataBase => MenuOptions::None,
+                                _ => MenuOptions::DataBase
+                            };
+                            clicked = true;
+                        }
+                        //Proyeccion
+                        if custom_button(ui, ui.make_persistent_id("projection_menu_button"),
+                        self.menu_options == MenuOptions::Projection,
+                        |ui|{
+                            ui.label("Proyección");   
+                        },
+                    ).clicked() {
+                            self.menu_options = match self.menu_options {
+                                MenuOptions::Projection => MenuOptions::None,
+                                _ => MenuOptions::Projection
+                            };
+                            clicked = true;
+                        }
+                    });
+                    match self.menu_options {
+                        MenuOptions::DataBase => if ui.button("Agregar nueva canción").clicked() {
+                            self.add_song = Some(AddSong::new(self.pool.as_ref().unwrap().clone()));
+                            // clicked = true;
+                        },
+                        MenuOptions::Schedule => {
+                            ui.horizontal(|ui| {
+                                if ui.button("Agregar timer").clicked() {
+                                    if self.timer_selection.is_some() {
+                                        self.timer_selection = None;
+                                    } else {
+                                        self.timer_selection = Some(([0,0,0],[String::new(),String::new()]));
+                                        clicked = true;
+                                    }
+                                }
+                                if let Some((time,texts)) = self.timer_selection.as_mut() {
+                                    ui.horizontal(|ui|{
+                                        let prev = ui.label("Texto previo del timer");
+                                        if ui.text_edit_singleline(&mut texts[0]).labelled_by(prev.id).clicked() {
+                                            clicked = true;
+                                        }
+                                        let next = ui.label("Texto siguiente al timer");
+                                        if ui.text_edit_singleline(&mut texts[1]).labelled_by(next.id).clicked(){
+                                            clicked = true;
+                                        }
+                                    });
+                                    if ui.add(
+                                        egui::DragValue::new(&mut time[0])
+                                            .range(0..=23)
+                                            .speed(0.1)
+                                            .prefix("HH (24 hs): "),
+                                    ).clicked() { clicked = true; }
+                                    if ui.add(egui::DragValue::new(&mut time[1]).range(0..=59).speed(0.1).prefix("mm: ")).clicked() { clicked = true; }
+                                    if ui.add(egui::DragValue::new(&mut time[2]).range(0..=59).speed(0.1).prefix("ss: ")).clicked() { clicked = true; }
+                                    if ui.button("Ok").clicked(){
+                                        // println!("Adding timer: {:#?}", time);
+                                        if let Some((time, texts)) = self.timer_selection.take() && let Some(time) = NaiveTime::from_hms_opt(time[0] as u32,time[1] as u32, time[2] as u32) {
+                                            self.schedule.items_mut().push(SchItem::Timer { time, previous_text: texts[0].to_owned(), next_text: texts[1].to_owned() });
+                                        }
+                                        // if let Some(time) = NaiveTime::from_hms_opt(time[0] as u32,time[1] as u32, time[2] as u32) {
+                                        //     self.time = [0,0,0];
+                                        // }
+                                        clicked = true;
+                                    }
+                                    // if ui.button("Cancel").clicked() {
+                                    //     self.timer_selection = None;
+                                    //     // clicked = true;
+                                    // }
+                                }
+                            });
+                        },
+                        MenuOptions::Projection => {
+                            if ui.checkbox(&mut self.configs.capitalize, "Mayúsculas").clicked() {
+                                clicked = true;
+                            }
+                            let font_label = ui.label("Tamaño de fuente");
+                            if ui.add(egui::DragValue::new(&mut self.configs.font_size)).labelled_by(font_label.id).clicked() {
+                                clicked = true;
+                            }
+                            if let Some(error) = &self.error_message {
+                                if ui.label(RichText::new(error).size(15.0).color(Color32::RED)).clicked() {clicked = true}
+                            }
+                        },
+                        MenuOptions::None => (),
                     }
-                    ui.checkbox(&mut self.configs.capitalize, "Capitalize lyrics");
-                    ui.add(egui::DragValue::new(&mut self.configs.font_size));
-                    if let Some(error) = &self.error_message {
-                        ui.label(RichText::new(error).size(15.0).color(Color32::RED));
+                    if !clicked && clicked_anywhere {
+                        self.menu_options = MenuOptions::None;
                     }
                 },
             );
@@ -360,7 +501,7 @@ impl eframe::App for Branch {
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
                             let mut clicked = false;
-                            
+
                             for i in 0..self.schedule.items().len() {
                                 ui.horizontal(|ui| {
                                     // let response = ui.button(format!("TEST {i}"));
@@ -374,13 +515,17 @@ impl eframe::App for Branch {
                                     let button = custom_button(
                                         ui,
                                         ui.make_persistent_id(("item-button-", i)),
+                                        self.preview_indexes[0] == i,
                                         |ui| {
                                             ui.label(
                                                 RichText::new(if i < self.schedule.items().len() {
-                                                    match self.schedule.items()[i].clone() {
+                                                    match &self.schedule.items()[i] {
                                                         SchItem::Verse { verses } => {
                                                             selection_to_string(
-                                                                &verses,
+                                                                &verses
+                                                                    .into_iter()
+                                                                    .map(|v| v.indexes)
+                                                                    .collect::<Vec<_>>(),
                                                                 &self.bible,
                                                             )
                                                             .unwrap_or("...".to_string())
@@ -391,6 +536,9 @@ impl eframe::App for Branch {
                                                         SchItem::Song { title, .. } => {
                                                             format!("Song: {}", title)
                                                         }
+                                                        SchItem::Timer{time, ..} => {
+                                                            format!("Timer: {}", time.to_string())
+                                                        }
                                                     }
                                                 } else {
                                                     String::from("...")
@@ -398,46 +546,37 @@ impl eframe::App for Branch {
                                                 .color(WHITE),
                                             );
                                         },
-                                        self.preview_indexes[0] == i,
-                                    );
+                                    ).on_hover_text("Click para reordenar\nDoble click para pasar a Preview\nClick medio para remover de Agenda");
                                     if self.schedule.selected().map(|s| s == i).unwrap_or_default()
                                     {
                                         if custom_button(
                                             ui,
                                             ui.make_persistent_id(("up-", i)),
+                                            false,
                                             |ui| {
                                                 ui.label("▲");
                                             },
-                                            false,
-                                        )
+                                        ).on_hover_text("Mover hacia arriba")
                                         .clicked()
                                             && i > 0
                                         {
-                                            println!(
-                                                "up swap({:#?},{:#?})",
-                                                self.schedule.items()[i].short(),
-                                                self.schedule.items()[i - 1].short()
-                                            );
-                                            self.schedule.select(Some(i-1));
+                                            clicked = true;
+                                            self.schedule.select(Some(i - 1));
                                             self.schedule.items_mut().swap(i, i - 1);
                                         }
                                         if custom_button(
                                             ui,
                                             ui.make_persistent_id(("down-", i)),
+                                            false,
                                             |ui| {
                                                 ui.label("▼");
                                             },
-                                            false,
-                                        )
+                                        ).on_hover_text("Mover hacia abajo")
                                         .clicked()
                                             && i + 1 < self.schedule.items().len()
                                         {
-                                            println!(
-                                                "down swap({:#?},{:#?})",
-                                                self.schedule.items()[i].short(),
-                                                self.schedule.items()[i + 1].short()
-                                            );
-                                            self.schedule.select(Some(i+1));
+                                            clicked = true;
+                                            self.schedule.select(Some(i + 1));
                                             self.schedule.items_mut().swap(i, i + 1);
                                         }
                                     }
@@ -460,7 +599,7 @@ impl eframe::App for Branch {
                                     // }
                                 });
                             }
-                            let clicked_anywhere = ui.input(|i|i.pointer.primary_clicked());
+                            let clicked_anywhere = ui.input(|i| i.pointer.primary_clicked());
                             if clicked_anywhere && !clicked {
                                 self.schedule.select(None);
                             }
@@ -471,14 +610,18 @@ impl eframe::App for Branch {
                 egui::UiBuilder::new().max_rect(rects[2].shrink(padding)),
                 |ui| {
                     ui.label(RichText::new("Preview Items:").size(20.0).color(WHITE));
-                    let current = self.preview_indexes[0];
-                    let item = &mut self.schedule.items_mut().get(current);
+                    // let mut current = self.preview_indexes[0];
+                    let mut item = self.schedule.items_mut().get_mut(self.preview_indexes[0]);
+                    while item.is_none() && self.preview_indexes[0] > 0 {
+                        self.preview_indexes[0] -= 1;
+                        item = self.schedule.items_mut().get_mut(self.preview_indexes[0]);
+                    }
                     egui::ScrollArea::vertical()
                         .id_salt("preview_scroll")
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
-                            if let Some(item) = item {
-                                match item {
+                            if let Some(mut item) = item {
+                                match &mut item {
                                     SchItem::Song { title, lyrics } => {
                                         ui.label(title.as_str());
                                         ui.with_layout(
@@ -488,20 +631,23 @@ impl eframe::App for Branch {
                                                 {
                                                     let button = custom_button(
                                                         ui,
-                                                        ui.make_persistent_id(("lyric-preview-button-", i)),
+                                                        ui.make_persistent_id((
+                                                            "lyric-preview-button-",
+                                                            i,
+                                                        )),
+                                                        self.preview_indexes[1] == i,
                                                         |ui| {
                                                             ui.label(
                                                                 RichText::new(text.as_str())
                                                                     .color(WHITE),
                                                             );
                                                         },
-                                                        self.preview_indexes[1] == i,
-                                                    );
+                                                    ).on_hover_text("Doble click para pasar a Live");
                                                     if button.clicked() {
                                                         self.preview_indexes[1] = i;
                                                     }
                                                     if button.double_clicked() {
-                                                        self.indexes[0] = current;
+                                                        self.indexes[0] = self.preview_indexes[0];
                                                         self.indexes[1] = i;
                                                     }
                                                 }
@@ -509,32 +655,42 @@ impl eframe::App for Branch {
                                         );
                                     }
                                     SchItem::Verse { verses, .. } => {
-                                        ui.label(&self.bible[verses[0][0]].0);
-                                        for (i, text) in verses.into_iter().enumerate() {
-                                            let vec = vec![text.to_owned()];
+                                        ui.label(&self.bible[verses[0].indexes[0]].0);
+                                        for i in 0..verses.len() {
+                                            // let vec = vec![text.to_owned()];
+                                            let vec = vec![verses[i].indexes.to_owned()];
                                             let rich_text = selection_to_string(&vec, &self.bible)
                                                 .unwrap_or("...".to_string());
-                                            let button = custom_button(
-                                                ui,
-                                                ui.make_persistent_id(("verse-preview-button-", i)),
-                                                |ui| {
-                                                    ui.label(RichText::new(rich_text).color(WHITE));
-                                                },
-                                                self.preview_indexes[1] == i,
-                                            );
-                                            if button.clicked() {
-                                                self.preview_indexes[1] = i;
-                                            }
-                                            if button.double_clicked() {
-                                                self.indexes[0] = current;
-                                                self.indexes[1] = i;
-                                            }
+                                            ui.horizontal(|ui| {
+                                                let button = custom_button(
+                                                    ui,
+                                                    ui.make_persistent_id((
+                                                        "verse-preview-button-",
+                                                        i,
+                                                    )),
+                                                    self.preview_indexes[1] == i,
+                                                    |ui| {
+                                                        ui.label(
+                                                            RichText::new(rich_text).color(WHITE),
+                                                        );
+                                                    },
+                                                ).on_hover_text("Doble click para pasar a Live");
+                                                if button.clicked() {
+                                                    self.preview_indexes[1] = i;
+                                                }
+                                                if button.double_clicked() {
+                                                    self.indexes[0] = self.preview_indexes[0];
+                                                    self.indexes[1] = i;
+                                                }
+                                                ui.checkbox(&mut verses[i].bold, "Bold");
+                                            });
                                         }
                                     }
                                     SchItem::Img(path_buf, _) => {
                                         let button = custom_button(
                                             ui,
                                             ui.make_persistent_id("img-preview-button-"),
+                                            true,
                                             |ui| {
                                                 ui.label(
                                                     RichText::new(
@@ -551,16 +707,31 @@ impl eframe::App for Branch {
                                                     .color(WHITE),
                                                 );
                                             },
-                                            true,
-                                        );
+                                        ).on_hover_text("Doble click para pasar a Live");
                                         if button.double_clicked() {
-                                            self.indexes[0] = current;
+                                            self.indexes[0] = self.preview_indexes[0];
                                             self.indexes[1] = 0;
                                         }
                                         // ui.label(match path_buf.split("/").last().map(|s|s.split("\\").last()).flatten(){
                                         //     Some(s) => s,
                                         //     None => path_buf.as_str(),
                                         // });
+                                    }
+                                    SchItem::Timer{time,..} => {
+                                        let button = custom_button(
+                                            ui,
+                                            ui.make_persistent_id("img-preview-button-"),
+                                            true,
+                                            |ui| {
+                                                ui.label(
+                                                    RichText::new(time.to_string()).color(WHITE),
+                                                );
+                                            },
+                                        );
+                                        if button.double_clicked() {
+                                            self.indexes[0] = self.preview_indexes[0];
+                                            self.indexes[1] = 0;
+                                        }
                                     }
                                 }
                             }
@@ -578,10 +749,10 @@ impl eframe::App for Branch {
                         if custom_button(
                             ui,
                             ui.make_persistent_id("logo-toggle"),
+                            self.show_overlay[0] && self.logo.is_some(),
                             |ui| {
                                 ui.label(RichText::new("Logo").color(WHITE));
                             },
-                            self.show_overlay[0] && self.logo.is_some(),
                         )
                         .clicked()
                         {
@@ -592,29 +763,27 @@ impl eframe::App for Branch {
                         if custom_button(
                             ui,
                             ui.make_persistent_id("curtain-toggle"),
-                            |ui| {
-                                ui.label(RichText::new("Curtain").color(WHITE));
-                            },
                             self.show_overlay[1],
+                            |ui| {
+                                ui.label(RichText::new("Cortina").color(WHITE));
+                            },
                         )
                         .clicked()
                         {
                             self.show_overlay[1] = !self.show_overlay[1];
                         }
-                        // if ui.button("Logo").clicked() {
-                        //     self.show_overlay[0] = !self.show_overlay[0];
-                        // }
-
-                        // if ui.button("Curtain").clicked() {
-                        //     self.show_overlay[1] = !self.show_overlay[1];
-                        // }
                     });
-                    let current = self.indexes[0];
-                    if let Some(item) = self.schedule.items_mut().get_mut(current) {
-                        egui::ScrollArea::vertical()
-                            .id_salt("live_scroll")
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| 
+                    // let current = self.indexes[0];
+                    egui::ScrollArea::vertical()
+                    .id_salt("live_scroll").auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        // let mut current =  self.indexes[0];
+                        let mut item = self.schedule.items_mut().get_mut(self.indexes[0]);
+                        while item.is_none() && self.indexes[0] > 0 {
+                            self.indexes[0] -= 1;
+                            item = self.schedule.items_mut().get_mut(self.indexes[0]);
+                        }
+                        if let Some(item) = self.schedule.items_mut().get_mut(self.indexes[0]) {
                                 match item {
                                 SchItem::Song { title, lyrics } => {
                                     ui.label(title.as_str());
@@ -625,13 +794,13 @@ impl eframe::App for Branch {
                                                 if custom_button(
                                                     ui,
                                                     ui.make_persistent_id(("lyric-button", i)),
+                                                    self.indexes[1] == i,
                                                     |ui| {
                                                         ui.label(
                                                             RichText::new(text.as_str())
                                                                 .color(WHITE),
                                                         );
                                                     },
-                                                    self.indexes[1] == i,
                                                 )
                                                 .clicked()
                                                 {
@@ -642,19 +811,19 @@ impl eframe::App for Branch {
                                     );
                                 }
                                 SchItem::Verse { verses } => {
-                                    ui.label(&self.bible[verses[0][0]].0);
+                                    ui.label(&self.bible[verses[0].indexes[0]].0);
 
                                     for (i, text) in verses.into_iter().enumerate() {
-                                        let vec = vec![text.to_owned()];
+                                        let vec = vec![text.indexes.to_owned()];
                                         let rich_text = selection_to_string(&vec, &self.bible)
                                             .unwrap_or("...".to_string());
                                         if custom_button(
                                             ui,
                                             ui.make_persistent_id(("verse-button", i)),
+                                            self.indexes[1] == i,
                                             |ui| {
                                                 ui.label(RichText::new(rich_text).color(WHITE));
                                             },
-                                            self.indexes[1] == i,
                                         )
                                         .clicked()
                                         {
@@ -678,8 +847,11 @@ impl eframe::App for Branch {
                                         .color(WHITE),
                                     );
                                 }
-                            });
-                    }
+                                SchItem::Timer{time, ..} => {
+                                    ui.label(RichText::new(time.to_string()).color(WHITE));
+                                }
+                            }
+                            }});
                 },
             );
             ui.scope_builder(
@@ -689,11 +861,11 @@ impl eframe::App for Branch {
                         if custom_button(
                             ui,
                             ui.make_persistent_id("song-tab"),
-                            |ui| {
-                                ui.label(RichText::new("Songs").color(WHITE));
-                            },
                             self.fourth == FourthTab::Songs,
-                        )
+                            |ui| {
+                                ui.label(RichText::new("Canciones").color(WHITE));
+                            },
+                        ).on_hover_text("Mostrar canciones")
                         .clicked()
                             && self.fourth != FourthTab::Songs
                         {
@@ -702,11 +874,11 @@ impl eframe::App for Branch {
                         if custom_button(
                             ui,
                             ui.make_persistent_id("images-tab"),
-                            |ui| {
-                                ui.label(RichText::new("Images").color(WHITE));
-                            },
                             self.fourth == FourthTab::Images,
-                        )
+                            |ui| {
+                                ui.label(RichText::new("Imágenes").color(WHITE));
+                            },
+                        ).on_hover_text("Mostrar imágenes")
                         .clicked()
                             && self.fourth != FourthTab::Images
                         {
@@ -715,11 +887,11 @@ impl eframe::App for Branch {
                         if custom_button(
                             ui,
                             ui.make_persistent_id("bible-tab"),
-                            |ui| {
-                                ui.label(RichText::new("Bible").color(WHITE));
-                            },
                             self.fourth == FourthTab::Bible,
-                        )
+                            |ui| {
+                                ui.label(RichText::new("Biblia").color(WHITE));
+                            },
+                        ).on_hover_text("Mostrar biblia")
                         .clicked()
                             && self.fourth != FourthTab::Bible
                         {
@@ -728,15 +900,15 @@ impl eframe::App for Branch {
                     });
                     match self.fourth {
                         FourthTab::Songs => {
-                            ui.label(RichText::new("Songs:").size(20.0).color(WHITE));
+                            ui.label(RichText::new("Canciones:").size(20.0).color(WHITE));
                             self.songs_section.ui(ui, &mut self.schedule);
                         }
                         FourthTab::Images => {
-                            ui.label(RichText::new("Images:").size(20.0).color(WHITE));
+                            ui.label(RichText::new("Imágenes:").size(20.0).color(WHITE));
                             self.images_section.ui(ui, &mut self.schedule);
                         }
                         FourthTab::Bible => {
-                            ui.label(RichText::new("Bible:").size(20.0).color(WHITE));
+                            ui.label(RichText::new("Biblia:").size(20.0).color(WHITE));
                             ui.horizontal(|ui| {
                                 ComboBox::from_label("Book")
                                     .selected_text(self.bible[self.selected_verse[0]].0.as_str())
@@ -771,38 +943,42 @@ impl eframe::App for Branch {
                                     if let Some(selection) = &self.verse_selection {
                                         // let selected = selection_to_string(selection,&self.bible);
                                         self.schedule.items_mut().push(SchItem::Verse {
-                                            verses: selection.clone(),
+                                            verses: selection
+                                                .into_iter()
+                                                .map(|s| BibleVerse {
+                                                    indexes: s.to_owned(),
+                                                    bold: false,
+                                                })
+                                                .collect(),
                                         });
                                         self.verse_selection = None;
                                         self.verse_selector_text.clear();
                                         text_edit.request_focus();
                                     }
                                 }
-
-                                // ComboBox::from_label("Chapter").selected_text(self.bible[self.selected_verse[0]].1[self.selected_verse[1]].number().to_string())
-                                // .show_ui(ui,|ui|{
-                                //     for i in 0..self.bible[self.selected_verse[0]].1.len() {
-                                //         let bible_index = self.selected_verse[0];
-                                //         ui.selectable_value(&mut self.selected_verse[1], i, self.bible[bible_index].1[i].number().to_string());
-                                //     }
-                                // });
                             });
                             if let Some(selection) = &self.verse_selection {
                                 let selected = selection_to_string(selection, &self.bible);
                                 if custom_button(
                                     ui,
                                     ui.make_persistent_id("selected-verse-button"),
+                                    false,
                                     |ui| {
                                         ui.label(RichText::new(
                                             selected.unwrap_or("...".to_string()),
                                         ));
                                     },
-                                    false,
-                                )
+                                ).on_hover_text("Doble click para agregar")
                                 .double_clicked()
                                 {
                                     self.schedule.items_mut().push(SchItem::Verse {
-                                        verses: selection.clone(),
+                                        verses: selection
+                                            .into_iter()
+                                            .map(|s| BibleVerse {
+                                                indexes: s.to_owned(),
+                                                bold: false,
+                                            })
+                                            .collect(),
                                     });
                                     self.verse_selection = None;
                                     self.verse_selector_text.clear();
@@ -810,20 +986,13 @@ impl eframe::App for Branch {
                             }
                         }
                     }
-                    // if self.showing_songs {
-                    //     ui.label(RichText::new("Songs:").size(20.0).color(WHITE));
-                    //     self.songs_section.ui(ui, &mut self.schedule);
-                    // } else {
-                    //     ui.label(RichText::new("Images:").size(20.0).color(WHITE));
-                    //     self.images_section.ui(ui, &mut self.schedule);
-                    // }
                 },
             );
             ui.scope_builder(
                 egui::UiBuilder::new().max_rect(rects[5].shrink(padding)),
                 |ui| {
                     ui.label(RichText::new("Preview:").size(20.0).color(WHITE));
-                    if let Some(item) = self.schedule.items().get(self.preview_indexes[0]) {
+                    if let Some(item) = self.schedule.items_mut().get_mut(self.preview_indexes[0]).cloned() {
                         let mut sect = ItemSection {
                             item,
                             overlay: [0.0, 0.0],
@@ -835,6 +1004,15 @@ impl eframe::App for Branch {
                             self.preview_indexes[1],
                             None,
                             &self.configs,
+                            ||{
+                                if self.preview_indexes[0] == self.indexes[0] {
+                                    // self.preview_indexes[0] = 1000;
+                                    self.direct_curtain = true;
+                                    // self.show_overlay[1] = true;
+                                    self.show_overlay=[false, true];
+                                }
+                                self.schedule.items_mut().remove(self.preview_indexes[0]);
+                            }
                         );
                     }
                 },
@@ -843,7 +1021,7 @@ impl eframe::App for Branch {
                 egui::UiBuilder::new().max_rect(rects[6].shrink(padding)),
                 |ui| {
                     ui.label(RichText::new("Live:").size(20.0).color(WHITE));
-                    if let Some(item) = self.schedule.items().get(self.indexes[0]) {
+                    if let Some(item) = self.schedule.items_mut().get(self.indexes[0]).cloned() {
                         let mut sect = ItemSection {
                             item,
                             overlay: self.opacity,
@@ -856,26 +1034,20 @@ impl eframe::App for Branch {
                             self.indexes[1],
                             self.logo.as_ref().map(|(s, b)| (s.as_str(), b.clone())),
                             &self.configs,
+                            || {
+                                // self.indexes[0] = 1000;
+                                self.direct_curtain = true;
+                                self.opacity = [0.0,1.0];
+                                self.show_overlay=[false, true];
+                                self.schedule.items_mut().remove(self.indexes[0]);
+                            }
                         );
                     }
                 },
             );
-
-            // let top_right = egui::Rect::from_min_size(
-            //     egui::pos2(rect.min.x + half_width, rect.min.y),
-            //     egui::vec2(half_width, half_height),
-            // );
-
-            // let bottom_left = egui::Rect::from_min_size(
-            //     egui::pos2(rect.min.x, rect.min.y + half_height),
-            //     egui::vec2(half_width, half_height),
-            // );
-
-            // let bottom_right = egui::Rect::from_min_size(
-            //     egui::pos2(rect.min.x + half_width, rect.min.y + half_height),
-            //     egui::vec2(half_width, half_height),
-            // );
-            //---------------------------------------------------------------------
         });
+        // if self.opacity == target {
+        //     self.direct_curtain = false;
+        // }
     }
 }

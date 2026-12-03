@@ -1,6 +1,7 @@
 mod book;
 mod chapter;
 mod lyric;
+mod menu_options;
 mod schedule;
 mod schedule_item;
 mod song;
@@ -8,6 +9,7 @@ mod verse;
 // pub use book::*;
 // pub use chapter::*;
 pub use lyric::*;
+pub use menu_options::*;
 pub use schedule::*;
 pub use schedule_item::*;
 pub use song::*;

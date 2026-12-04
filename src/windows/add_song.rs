@@ -42,7 +42,6 @@ impl AddSong {
             egui::pos2(rect.min.x + third_width, rect.min.y + footer_height),
             egui::vec2(third_width * 2.0, half_height),
         );
-
         let bottom_middle = egui::Rect::from_min_size(
             egui::pos2(
                 rect.min.x + third_width,
@@ -50,12 +49,10 @@ impl AddSong {
             ),
             egui::vec2(third_width, half_height),
         );
-
         let bottom_left = egui::Rect::from_min_size(
             egui::pos2(rect.min.x, rect.min.y + half_height + footer_height),
             egui::vec2(third_width, half_height),
         );
-
         let bottom_right = egui::Rect::from_min_size(
             egui::pos2(
                 rect.min.x + third_width + third_width,
@@ -70,48 +67,48 @@ impl AddSong {
         ui.scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
             ui.horizontal(|ui| {
                 let title = ui.label(RichText::new("Título:").size(20.0));
-
                 ui.add_sized(
                     [400.0, 30.0],
                     egui::TextEdit::singleline(&mut self.title)
                         .font(egui::FontId::proportional(20.0)),
-                ).labelled_by(title.id);
-                // ui.text_edit_singleline(&mut self.title)
-                //     .labelled_by(title.id);
+                )
+                .labelled_by(title.id);
             });
         });
         panel(ui, top_left, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("available_song_sections")
                 .show(ui, |ui| {
-                    for (lyric, _) in &self.song.lyrics {
+                    for (lyric, text) in &self.song.lyrics {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(lyric.complete()).color(BLACK));
 
                             if ui.button(">>").on_hover_text("Agregar sección").clicked() {
                                 self.song.order.push(lyric.clone());
                             }
+                            ui.label(
+                                RichText::new({
+                                    let mut parts = text.split("\n");
+                                    let mut result = String::new();
+                                    for i in 0..3 {
+                                        if let Some(part) = parts.next() {
+                                            if i != 0 {
+                                                result += "\n";
+                                            }
+                                            result += part;
+                                        }
+                                    }
+                                    if parts.next().is_some() {
+                                        result += "...";
+                                    }
+                                    result
+                                })
+                                .color(BLACK),
+                            );
                         });
                     }
                 });
         });
-        // ui.scope_builder(egui::UiBuilder::new().max_rect(top_left), |ui| {
-        //     let available_size = ui.available_size();
-        //     // ui.label("Top Left");
-        //     egui::Frame::new().fill(LIGHT_GRAY).corner_radius(4).inner_margin(5).outer_margin(20).show(ui, |ui|{
-        //         ui.set_min_size(available_size);
-        //         ui.vertical(|ui| {
-        //             for (lyric, _) in &self.song.lyrics {
-        //                 ui.horizontal(|ui| {
-        //                     ui.label(lyric.complete());
-        //                     if ui.button(">>").on_hover_text("Agregar sección").clicked() {
-        //                         self.song.order.push(lyric.clone());
-        //                     }
-        //                 });
-        //             }
-        //         });
-        //     });
-        // });
         panel(ui, top_right, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("selected_song_sections")
@@ -120,21 +117,36 @@ impl AddSong {
                         ui.horizontal(|ui| {
                             if let Some(song) = self.song.order.get(i) {
                                 ui.label(RichText::new(song.complete()).color(BLACK));
+                                let text = self.song.lyrics.get(song).cloned();
                                 if ui.button("<<").on_hover_text("Remover sección").clicked() {
                                     self.song.order.remove(i);
+                                }
+                                if let Some(text) = text {
+                                    ui.label(
+                                        RichText::new({
+                                            let mut parts = text.split("\n");
+                                            let mut result = String::new();
+                                            for i in 0..3 {
+                                                if let Some(part) = parts.next() {
+                                                    if i != 0 {
+                                                        result += "\n";
+                                                    }
+                                                    result += part;
+                                                }
+                                            }
+                                            if parts.next().is_some() {
+                                                result += "...";
+                                            }
+                                            result
+                                        })
+                                        .color(BLACK),
+                                    );
                                 }
                             }
                         });
                     }
                 });
         });
-        // ui.scope_builder(egui::UiBuilder::new().max_rect(top_right), |ui| {
-        //     let available_size = ui.available_size();
-        //     // ui.label("Top Left");
-        //     egui::Frame::new().fill(LIGHT_GRAY).corner_radius(4).inner_margin(5).outer_margin(20).show(ui, |ui|{
-        //         ui.set_min_size(available_size);
-        //     });
-        // });
         panel(ui, bottom_left, |ui| {
             ComboBox::from_label("Sección")
                 .selected_text(self.current_type.string())
@@ -162,15 +174,6 @@ impl AddSong {
                 }
             });
         });
-
-        // ui.scope_builder(egui::UiBuilder::new().max_rect(bottom_left), |ui| {
-        //     // ui.label("Bottom Left");
-        //     let available_size = ui.available_size();
-        //     // ui.label("Top Left");
-        //     egui::Frame::new().fill(LIGHT_GRAY).corner_radius(4).inner_margin(5).outer_margin(20).show(ui, |ui|{
-        //         ui.set_min_size(available_size);
-        // });
-        // });
         panel(ui, bottom_middle, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("scrollable_middle_lyrics")
@@ -202,7 +205,6 @@ impl AddSong {
                 });
         });
         panel(ui, bottom_right, |ui| {
-            // ui.separator();
             egui::ScrollArea::vertical()
                 .id_salt("scrollable_lyrics")
                 .show(ui, |ui| {
@@ -231,20 +233,7 @@ impl AddSong {
                         });
                     });
                 });
-            // ui.separator();
         });
-
-        // ui.scope_builder(egui::UiBuilder::new().max_rect(bottom_right), |ui| {
-        //     // ui.label("Bottom Right");
-
-        //     let available_size = ui.available_size();
-        //     // ui.label("Top Left");
-        //     egui::Frame::new().fill(LIGHT_GRAY).corner_radius(4).inner_margin(5).outer_margin(20).show(ui, |ui|{
-        //         ui.set_min_size(available_size);
-
-        //     });
-        // });
-        // panel(ui, footer, add_contents);
         ui.scope_builder(egui::UiBuilder::new().max_rect(footer), |ui| {
             if ui.button("Guardar").clicked() && !self.title.is_empty() {
                 self.song.set_title(self.title.take());
@@ -260,18 +249,6 @@ impl AddSong {
                 }
             }
         });
-        // ui.horizontal(|ui|{
-        //     ui.vertical(|ui|{
-
-        //         ui.separator();
-
-        //         // let type_ = ui.label("lyric-block-type");
-
-        //         // ui.label(format!("{:#?}",self.song));
-
-        //     });
-
-        // });
     }
 }
 
@@ -296,24 +273,3 @@ fn panel(ui: &mut egui::Ui, rect: egui::Rect, add_contents: impl FnOnce(&mut egu
             });
     });
 }
-// use crate::components::{SongInput, TextInput};
-// use gpui::*;
-// pub struct AddSong {
-//     pub text_input: Entity<SongInput>,
-// }
-
-// impl Render for AddSong {
-//     fn render(
-//         &mut self,
-//         window: &mut gpui::Window,
-//         cx: &mut gpui::prelude::Context<Self>,
-//     ) -> impl gpui::prelude::IntoElement {
-//         // let handle = text_input.focus_handle(cx);
-//         // window.handle_input(&handle, ElementInputHandler::new(Bounds { origin: Point { x: px(5.0), y: px(5.0) }, size: Size { width: px(80.0), height: px(10.0) } }, text_input.clone()), cx);
-//         div()
-//             .cursor(CursorStyle::IBeam)
-//             .child("ADD SONG")
-//             .child(self.text_input.clone())
-//             .into_any_element()
-//     }
-// }

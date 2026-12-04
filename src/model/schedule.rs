@@ -19,9 +19,9 @@ impl Schedule {
     pub fn items_mut(&mut self) -> &mut Vec<SchItem> {
         &mut self.items
     }
-    pub fn set_items(&mut self, items: Vec<SchItem>) {
-        self.items = items;
-    }
+    // pub fn set_items(&mut self, items: Vec<SchItem>) {
+    //     self.items = items;
+    // }
     pub fn selected(&self) -> Option<usize> {
         self.selected
     }

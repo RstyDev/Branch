@@ -18,6 +18,10 @@ impl ImagesSection {
     // pub fn images(&self) -> &Vec<(String, Arc<[u8]>)> {
     //     &self.images
     // }
+    pub fn add(&mut self, mut images:Vec<(String, Arc<[u8]>)>) {
+        self.images.reserve(images.len());
+        self.images.append(&mut images);
+    }
     pub fn ui(&mut self, ui: &mut egui::Ui, schedule: &mut Schedule) {
         for (i, (img, bytes)) in self.images.iter().enumerate() {
             if selectable_text(ui, ui.make_persistent_id(("selectable_img_{}", i)), |ui| {

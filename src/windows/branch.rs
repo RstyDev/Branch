@@ -1,8 +1,7 @@
 use chrono::NaiveTime;
 use display_info::DisplayInfo;
 use eframe::egui::{
-    self, CentralPanel, Color32, ComboBox, FontFamily, Rect, RichText, Ui, ViewportBuilder,
-    ViewportId, WindowLevel,
+    self, CentralPanel, Color32, ComboBox, CursorIcon, Key, Rect, RichText, Ui, ViewportBuilder, ViewportId, WindowLevel,
 };
 use epub::doc::EpubDoc;
 use serde::{Deserialize, Serialize};
@@ -26,7 +25,7 @@ use crate::{
 
 pub const WHITE: Color32 = Color32::WHITE;
 pub const BLACK: Color32 = Color32::BLACK;
-pub const LIGHT_GRAY: Color32 = Color32::from_rgb(150, 150, 150);
+// pub const LIGHT_GRAY: Color32 = Color32::from_rgb(150, 150, 150);
 const CONF_PATH: &str = "./assets/configs/conf.json";
 
 // #[derive(Default)]
@@ -42,7 +41,7 @@ pub struct Branch {
     pool: Result<Pool, String>,
     fourth: FourthTab,
     images_section: ImagesSection,
-    opacity: [f32; 2], //0 -> Logo. 1 -> Curtain
+    opacity: [f32; 2],       //0 -> Logo. 1 -> Curtain
     show_overlay: [bool; 2], //0 -> Logo. 1 -> Curtain
     logo: Option<(String, Arc<[u8]>)>,
     bible: Vec<(String, Vec<Chapter>)>,
@@ -53,7 +52,7 @@ pub struct Branch {
     configs: Configs,
     timer_selection: Option<([u8; 3], [String; 2])>,
     menu_options: MenuOptions,
-    direct_curtain: bool,
+    direct_curtain: Option<u8>,
     // time: [u8; 3],
     // timer_messages: [String; 2],
 }
@@ -188,7 +187,7 @@ impl Branch {
             verse_selection: None,
             timer_selection: None,
             menu_options: Default::default(),
-            direct_curtain: false,
+            direct_curtain: None,
             // time: [0, 0, 0],
             // timer_messages: [String::new(),String::new()],
         }
@@ -231,7 +230,6 @@ impl Branch {
 
 impl eframe::App for Branch {
     fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
-        let mut fonts = egui::FontDefinitions::default();
         if ui.input(|i| i.viewport().close_requested()) {
             if let Ok(pool) = &self.pool {
                 let conf = self.configs.clone();
@@ -242,62 +240,44 @@ impl eframe::App for Branch {
                 });
             }
         }
-        
-        if !self.direct_curtain {
-            let target = [
-                if self.show_overlay[0] { 1.0 } else { 0.0 },
-                if self.show_overlay[1] { 1.0 } else { 0.0 },
-            ];
-            let dt = ui.input(|i| i.stable_dt);
-            let speed = dt / 0.5;
-            for i in 0..self.opacity.len() {
-                if self.opacity[i] < target[i] {
-                    self.opacity[i] = (self.opacity[i] + speed).min(target[i]);
-                    ui.request_repaint();
-                } else if self.opacity[i] > target[i] {
-                    self.opacity[i] = (self.opacity[i] - speed).max(target[i]);
-                    ui.request_repaint();
-                } 
-    
-            }
-        } else {
-            self.opacity[0] = self.show_overlay[0].then_some(1.0).unwrap_or_default();
-            self.opacity[1] = self.show_overlay[1].then_some(1.0).unwrap_or_default();
+        match self.direct_curtain.as_mut() {
+            Some(time) => {
+                // println!("=-=time some{}",time);
+                let dt = ui.input(|i| i.stable_dt);
+                let speed = dt * 2.0;
+                self.opacity[0] = self.show_overlay[0].then_some(1.0).unwrap_or_default();
+                self.opacity[1] = self.show_overlay[1].then_some(1.0).unwrap_or_default();
+                if *time == 0 {
+                    self.direct_curtain = None;
+                } else {
+                    *time -= 1;
+                }
+            },
+            None => {
+                // println!("time None");
+                let target = [
+                    if self.show_overlay[0] { 1.0 } else { 0.0 },
+                    if self.show_overlay[1] { 1.0 } else { 0.0 },
+                ];
+                let dt = ui.input(|i| i.stable_dt);
+                let speed = dt / 0.5;
+                for i in 0..self.opacity.len() {
+                    if self.opacity[i] < target[i] {
+                        self.opacity[i] = (self.opacity[i] + speed).min(target[i]);
+                        ui.request_repaint();
+                    } else if self.opacity[i] > target[i] {
+                        self.opacity[i] = (self.opacity[i] - speed).max(target[i]);
+                        ui.request_repaint();
+                    }
+                }
+            },
         }
-        println!("{:#?} - {}",self.opacity,self.direct_curtain);
-        
-        
-        fonts.font_data.insert(
-            "noto_sans".to_owned(),
-            egui::FontData::from_static(include_bytes!(
-                "../../assets/Noto_Sans/static/NotoSans-Regular.ttf"
-            ))
-            .into(),
-        );
-        fonts.font_data.insert(
-            "noto_sans_bold".to_owned(),
-            egui::FontData::from_static(include_bytes!(
-                "../../assets/Noto_Sans/static/NotoSans-Bold.ttf"
-            ))
-            .into(),
-        );
-        fonts.families.insert(
-            FontFamily::Name("noto_sans".into()),
-            vec!["noto_sans".into()],
-        );
 
-        fonts.families.insert(
-            FontFamily::Name("noto_sans_bold".into()),
-            vec!["noto_sans_bold".into()],
-        );
+        if self.direct_curtain.is_none() {
+        } else {
+        }
+        // println!("{:#?} - {}",self.opacity,self.direct_curtain);
 
-        fonts
-            .families
-            .entry(egui::FontFamily::Proportional)
-            .or_default()
-            .insert(0, "noto_sans".to_owned());
-
-        ui.set_fonts(fonts);
         CentralPanel::default().show(ui, |ui| {
             let rect = ui.available_rect_before_wrap();
             let header_height = rect.height() / 5.0;
@@ -417,39 +397,55 @@ impl eframe::App for Branch {
                                         clicked = true;
                                     }
                                 }
+                                let mut selected = false;
                                 if let Some((time,texts)) = self.timer_selection.as_mut() {
-                                    ui.horizontal(|ui|{
+                                    ui.vertical(|ui|{
                                         let prev = ui.label("Texto previo del timer");
-                                        if ui.text_edit_singleline(&mut texts[0]).labelled_by(prev.id).clicked() {
+                                        let prev_sel = ui.text_edit_singleline(&mut texts[0]).labelled_by(prev.id);
+                                        if prev_sel.lost_focus() {
+                                            selected = true;
+                                        }
+                                        if prev_sel.clicked() {
                                             clicked = true;
                                         }
                                         let next = ui.label("Texto siguiente al timer");
-                                        if ui.text_edit_singleline(&mut texts[1]).labelled_by(next.id).clicked(){
+                                        let next_sel = ui.text_edit_singleline(&mut texts[1]).labelled_by(next.id);
+                                        if next_sel.lost_focus() {
+                                            selected = true;
+                                        }
+                                        if next_sel.clicked(){
                                             clicked = true;
                                         }
                                     });
-                                    if ui.add(
-                                        egui::DragValue::new(&mut time[0])
-                                            .range(0..=23)
-                                            .speed(0.1)
-                                            .prefix("HH (24 hs): "),
-                                    ).clicked() { clicked = true; }
-                                    if ui.add(egui::DragValue::new(&mut time[1]).range(0..=59).speed(0.1).prefix("mm: ")).clicked() { clicked = true; }
-                                    if ui.add(egui::DragValue::new(&mut time[2]).range(0..=59).speed(0.1).prefix("ss: ")).clicked() { clicked = true; }
-                                    if ui.button("Ok").clicked(){
-                                        // println!("Adding timer: {:#?}", time);
+                                    let responses = [
+                                        ui.add(egui::DragValue::new(&mut time[0]).range(0..=23).speed(0.1).prefix("HH (24 hs): "),).on_hover_cursor(CursorIcon::Text),
+                                        ui.add(egui::DragValue::new(&mut time[1]).range(0..=59).speed(0.1).prefix("mm: ")).on_hover_cursor(CursorIcon::Text),
+                                        ui.add(egui::DragValue::new(&mut time[2]).range(0..=59).speed(0.1).prefix("ss: ")).on_hover_cursor(CursorIcon::Text),
+                                    ];
+                                    if responses.iter().any(|r|r.lost_focus()) {selected = true;}
+                                    if responses.iter().any(|r|r.clicked()) {clicked = true;}
+                                    // let hrs = ui.add(egui::DragValue::new(&mut time[0]).range(0..=23).speed(0.1).prefix("HH (24 hs): "),).on_hover_cursor(CursorIcon::Text);
+                                    // if hrs.has_focus() { selected = true; }
+                                    // if hrs.clicked() { clicked = true; }
+                                    // let mns = ui.add(egui::DragValue::new(&mut time[1]).range(0..=59).speed(0.1).prefix("mm: ")).on_hover_cursor(CursorIcon::Text);
+                                    // if mns.has_focus() { selected = true; }
+                                    // if mns.clicked() { clicked = true; }
+                                    // let secs = ui.add(egui::DragValue::new(&mut time[2]).range(0..=59).speed(0.1).prefix("ss: ")).on_hover_cursor(CursorIcon::Text);
+                                    // if secs.has_focus() { selected = true; }
+                                    // if secs.clicked() { clicked = true; }
+                                    // println!("=-=-={}",selected);
+                                    if ui.button("Ok").clicked() {
                                         if let Some((time, texts)) = self.timer_selection.take() && let Some(time) = NaiveTime::from_hms_opt(time[0] as u32,time[1] as u32, time[2] as u32) {
                                             self.schedule.items_mut().push(SchItem::Timer { time, previous_text: texts[0].to_owned(), next_text: texts[1].to_owned() });
                                         }
-                                        // if let Some(time) = NaiveTime::from_hms_opt(time[0] as u32,time[1] as u32, time[2] as u32) {
-                                        //     self.time = [0,0,0];
-                                        // }
                                         clicked = true;
                                     }
-                                    // if ui.button("Cancel").clicked() {
-                                    //     self.timer_selection = None;
-                                    //     // clicked = true;
-                                    // }
+                                    if ui.input(|e|e.key_pressed(Key::Enter)) && selected {
+                                        if let Some((time, texts)) = self.timer_selection.take() && let Some(time) = NaiveTime::from_hms_opt(time[0] as u32,time[1] as u32, time[2] as u32) {
+                                            self.schedule.items_mut().push(SchItem::Timer { time, previous_text: texts[0].to_owned(), next_text: texts[1].to_owned() });
+                                        }
+                                        clicked = true;
+                                    }
                                 }
                             });
                         },
@@ -458,7 +454,7 @@ impl eframe::App for Branch {
                                 clicked = true;
                             }
                             let font_label = ui.label("Tamaño de fuente");
-                            if ui.add(egui::DragValue::new(&mut self.configs.font_size)).labelled_by(font_label.id).clicked() {
+                            if ui.add(egui::DragValue::new(&mut self.configs.font_size)).labelled_by(font_label.id).on_hover_cursor(CursorIcon::Text).clicked() {
                                 clicked = true;
                             }
                             if let Some(error) = &self.error_message {
@@ -472,6 +468,7 @@ impl eframe::App for Branch {
                     }
                 },
             );
+            
             if self.add_song.is_some() {
                 let id = ViewportId::from_hash_of("add-song");
                 let builder = ViewportBuilder::default()
@@ -504,14 +501,6 @@ impl eframe::App for Branch {
 
                             for i in 0..self.schedule.items().len() {
                                 ui.horizontal(|ui| {
-                                    // let response = ui.button(format!("TEST {i}"));
-
-                                    // println!(
-                                    //     "{i}: rect={:?}, hovered={}, contains_pointer={}",
-                                    //     response.rect,
-                                    //     response.hovered(),
-                                    //     response.contains_pointer(),
-                                    // );
                                     let button = custom_button(
                                         ui,
                                         ui.make_persistent_id(("item-button-", i)),
@@ -520,7 +509,7 @@ impl eframe::App for Branch {
                                             ui.label(
                                                 RichText::new(if i < self.schedule.items().len() {
                                                     match &self.schedule.items()[i] {
-                                                        SchItem::Verse { verses } => {
+                                                        SchItem::Verse { verses, .. } => {
                                                             selection_to_string(
                                                                 &verses
                                                                     .into_iter()
@@ -531,13 +520,13 @@ impl eframe::App for Branch {
                                                             .unwrap_or("...".to_string())
                                                         }
                                                         SchItem::Img(path, _) => {
-                                                            format!("File: {}", path)
+                                                            format!("Archivo: {}", path)
                                                         }
                                                         SchItem::Song { title, .. } => {
-                                                            format!("Song: {}", title)
+                                                            format!("Canción: {}", title)
                                                         }
                                                         SchItem::Timer{time, ..} => {
-                                                            format!("Timer: {}", time.to_string())
+                                                            format!("Temporizador: {}", time.to_string())
                                                         }
                                                     }
                                                 } else {
@@ -591,12 +580,6 @@ impl eframe::App for Branch {
                                         self.schedule.select(Some(i));
                                         clicked = true;
                                     }
-                                    // if button.clicked_elsewhere()
-                                    //     && !clicked
-                                    //     && self.schedule.selected().is_some()
-                                    // {
-                                    //     self.schedule.select(None);
-                                    // }
                                 });
                             }
                             let clicked_anywhere = ui.input(|i| i.pointer.primary_clicked());
@@ -712,22 +695,18 @@ impl eframe::App for Branch {
                                             self.indexes[0] = self.preview_indexes[0];
                                             self.indexes[1] = 0;
                                         }
-                                        // ui.label(match path_buf.split("/").last().map(|s|s.split("\\").last()).flatten(){
-                                        //     Some(s) => s,
-                                        //     None => path_buf.as_str(),
-                                        // });
                                     }
                                     SchItem::Timer{time,..} => {
                                         let button = custom_button(
                                             ui,
-                                            ui.make_persistent_id("img-preview-button-"),
+                                            ui.make_persistent_id("timer-preview-button-"),
                                             true,
                                             |ui| {
                                                 ui.label(
                                                     RichText::new(time.to_string()).color(WHITE),
                                                 );
                                             },
-                                        );
+                                        ).on_hover_text("Doble click para pasar a Live");
                                         if button.double_clicked() {
                                             self.indexes[0] = self.preview_indexes[0];
                                             self.indexes[1] = 0;
@@ -736,7 +715,6 @@ impl eframe::App for Branch {
                                 }
                             }
                         });
-                    // let item = &mut self.schedule.items_mut()[current];
                 },
             );
 
@@ -756,8 +734,6 @@ impl eframe::App for Branch {
                         )
                         .clicked()
                         {
-                            // println!("toggle");
-                            // println!("{:#?}",self.logo.as_ref().map(|(s,a)|{s}));
                             self.show_overlay[0] = !self.show_overlay[0];
                         }
                         if custom_button(
@@ -773,11 +749,9 @@ impl eframe::App for Branch {
                             self.show_overlay[1] = !self.show_overlay[1];
                         }
                     });
-                    // let current = self.indexes[0];
                     egui::ScrollArea::vertical()
                     .id_salt("live_scroll").auto_shrink([false, false])
                     .show(ui, |ui| {
-                        // let mut current =  self.indexes[0];
                         let mut item = self.schedule.items_mut().get_mut(self.indexes[0]);
                         while item.is_none() && self.indexes[0] > 0 {
                             self.indexes[0] -= 1;
@@ -904,13 +878,24 @@ impl eframe::App for Branch {
                             self.songs_section.ui(ui, &mut self.schedule);
                         }
                         FourthTab::Images => {
+                            let files: Vec<(String, Arc<[u8]>)> = ui.ctx().input(|i|i.raw.dropped_files.clone())
+                            .into_iter()
+                            .filter_map(|path| {
+                                    let path = path.path();
+                                    let p = path.to_string_lossy().replace('\\', "/");
+                                    fs::read(path).ok().map(|bytes| (p, Arc::from(bytes)))
+                                }
+                            ).collect();
+                            if !files.is_empty() {
+                                self.images_section.add(files);
+                            }
                             ui.label(RichText::new("Imágenes:").size(20.0).color(WHITE));
                             self.images_section.ui(ui, &mut self.schedule);
                         }
                         FourthTab::Bible => {
                             ui.label(RichText::new("Biblia:").size(20.0).color(WHITE));
                             ui.horizontal(|ui| {
-                                ComboBox::from_label("Book")
+                                ComboBox::from_label("Libro")
                                     .selected_text(self.bible[self.selected_verse[0]].0.as_str())
                                     .show_ui(ui, |ui| {
                                         for i in 0..self.bible.len() {
@@ -933,9 +918,7 @@ impl eframe::App for Branch {
                                         self.selected_verse[0],
                                         &self.verse_selector_text,
                                     );
-                                    // println!("{:#?}", self.verse_selection);
                                 }
-
                                 if text_edit.lost_focus()
                                     && ui.input(|i| i.key_pressed(egui::Key::Enter))
                                 {
@@ -1000,15 +983,13 @@ impl eframe::App for Branch {
                         };
                         sect.ui(
                             ui,
-                            self.configs.font_size / 2.8,
+                            self.configs.font_size * 0.36,
                             self.preview_indexes[1],
                             None,
                             &self.configs,
                             ||{
                                 if self.preview_indexes[0] == self.indexes[0] {
-                                    // self.preview_indexes[0] = 1000;
-                                    self.direct_curtain = true;
-                                    // self.show_overlay[1] = true;
+                                    self.direct_curtain = Some(10);
                                     self.show_overlay=[false, true];
                                 }
                                 self.schedule.items_mut().remove(self.preview_indexes[0]);
@@ -1027,16 +1008,14 @@ impl eframe::App for Branch {
                             overlay: self.opacity,
                             bible: &self.bible,
                         };
-                        //logo: Option<(String, Arc<[u8]>)>,
                         sect.ui(
                             ui,
-                            self.configs.font_size / 2.8,
+                            self.configs.font_size * 0.36,
                             self.indexes[1],
                             self.logo.as_ref().map(|(s, b)| (s.as_str(), b.clone())),
                             &self.configs,
                             || {
-                                // self.indexes[0] = 1000;
-                                self.direct_curtain = true;
+                                self.direct_curtain = Some(10);
                                 self.opacity = [0.0,1.0];
                                 self.show_overlay=[false, true];
                                 self.schedule.items_mut().remove(self.indexes[0]);
@@ -1046,8 +1025,5 @@ impl eframe::App for Branch {
                 },
             );
         });
-        // if self.opacity == target {
-        //     self.direct_curtain = false;
-        // }
     }
 }

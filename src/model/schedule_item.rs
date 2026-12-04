@@ -21,22 +21,22 @@ pub enum SchItem {
     },
 }
 
-impl SchItem {
-    pub fn short(&self) -> String {
-        match self {
-            SchItem::Song { title, .. } => title.clone(),
-            SchItem::Verse { verses } => {
-                let verses = verses
-                    .into_iter()
-                    .map(|s| s.indexes.to_owned())
-                    .collect::<Vec<_>>();
-                format!("{:?}, {:?}, {:?}", verses[0], verses[1], verses[2])
-            }
-            SchItem::Img(url, _) => url.clone(),
-            SchItem::Timer { time, .. } => time.to_string(),
-        }
-    }
-}
+// impl SchItem {
+//     pub fn short(&self) -> String {
+//         match self {
+//             SchItem::Song { title, .. } => title.clone(),
+//             SchItem::Verse { verses } => {
+//                 let verses = verses
+//                     .into_iter()
+//                     .map(|s| s.indexes.to_owned())
+//                     .collect::<Vec<_>>();
+//                 format!("{:?}, {:?}, {:?}", verses[0], verses[1], verses[2])
+//             }
+//             SchItem::Img(url, _) => url.clone(),
+//             SchItem::Timer { time, .. } => time.to_string(),
+//         }
+//     }
+// }
 
 #[derive(Clone, Debug)]
 pub struct BibleVerse {

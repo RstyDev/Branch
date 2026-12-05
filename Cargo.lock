@@ -623,7 +623,7 @@ dependencies = [
 
 [[package]]
 name = "branch"
-version = "0.4.0"
+version = "0.4.3"
 dependencies = [
  "chrono",
  "display-info",

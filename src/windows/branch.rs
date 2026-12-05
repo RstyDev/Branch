@@ -1,7 +1,8 @@
 use chrono::NaiveTime;
 use display_info::DisplayInfo;
 use eframe::egui::{
-    self, CentralPanel, Color32, ComboBox, CursorIcon, Key, Rect, RichText, Ui, ViewportBuilder, ViewportId, WindowLevel,
+    self, CentralPanel, Color32, ComboBox, CursorIcon, Key, Rect, RichText, Ui, ViewportBuilder,
+    ViewportId, WindowLevel,
 };
 use epub::doc::EpubDoc;
 use serde::{Deserialize, Serialize};
@@ -252,7 +253,7 @@ impl eframe::App for Branch {
                 } else {
                     *time -= 1;
                 }
-            },
+            }
             None => {
                 // println!("time None");
                 let target = [
@@ -270,7 +271,7 @@ impl eframe::App for Branch {
                         ui.request_repaint();
                     }
                 }
-            },
+            }
         }
 
         if self.direct_curtain.is_none() {
@@ -400,22 +401,25 @@ impl eframe::App for Branch {
                                 let mut selected = false;
                                 if let Some((time,texts)) = self.timer_selection.as_mut() {
                                     ui.vertical(|ui|{
-                                        let prev = ui.label("Texto previo del timer");
-                                        let prev_sel = ui.text_edit_singleline(&mut texts[0]).labelled_by(prev.id);
-                                        if prev_sel.lost_focus() {
-                                            selected = true;
-                                        }
-                                        if prev_sel.clicked() {
-                                            clicked = true;
-                                        }
-                                        let next = ui.label("Texto siguiente al timer");
-                                        let next_sel = ui.text_edit_singleline(&mut texts[1]).labelled_by(next.id);
-                                        if next_sel.lost_focus() {
-                                            selected = true;
-                                        }
-                                        if next_sel.clicked(){
-                                            clicked = true;
-                                        }
+                                        ui.horizontal(|ui|{
+                                            let prev = ui.label("Texto previo del timer");
+                                            let prev_sel = ui.text_edit_singleline(&mut texts[0]).labelled_by(prev.id);
+                                            if prev_sel.lost_focus() {
+                                                selected = true;
+                                            }
+                                            if prev_sel.clicked() {
+                                                clicked = true;
+                                            }
+                                        });
+                                        ui.horizontal(|ui|{let next = ui.label("Texto siguiente al timer");
+                                            let next_sel = ui.text_edit_singleline(&mut texts[1]).labelled_by(next.id);
+                                            if next_sel.lost_focus() {
+                                                selected = true;
+                                            }
+                                            if next_sel.clicked(){
+                                                clicked = true;
+                                            }
+                                        });
                                     });
                                     let responses = [
                                         ui.add(egui::DragValue::new(&mut time[0]).range(0..=23).speed(0.1).prefix("HH (24 hs): "),).on_hover_cursor(CursorIcon::Text),
@@ -468,7 +472,6 @@ impl eframe::App for Branch {
                     }
                 },
             );
-            
             if self.add_song.is_some() {
                 let id = ViewportId::from_hash_of("add-song");
                 let builder = ViewportBuilder::default()

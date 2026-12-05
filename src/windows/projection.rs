@@ -17,8 +17,8 @@ impl<'a> Projection<'a> {
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
-        indexes: [usize;2],
-        overlay: [f32;2],
+        indexes: [usize; 2],
+        overlay: [f32; 2],
         logo: Option<(&str, Arc<[u8]>)>,
         configs: &Configs,
     ) {

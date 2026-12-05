@@ -12,7 +12,7 @@ use crate::{
 pub struct ItemSection<'a> {
     pub item: SchItem,
     pub bible: &'a Vec<(String, Vec<Chapter>)>,
-    pub overlay: [f32;2],
+    pub overlay: [f32; 2],
 }
 
 impl<'a> ItemSection<'a> {
@@ -57,12 +57,10 @@ impl<'a> ItemSection<'a> {
                                 SchItem::Timer{ time, previous_text, next_text} => {
                                     let now = Local::now().time();
                                     let remaining = time.signed_duration_since(now).num_seconds();
-    
                                     // // Si la hora ya pasó, considerar el día siguiente
                                     // if remaining < 0 {
                                     //     remaining += 24 * 60 * 60;
                                     // }
-    
                                     let hours = remaining / 3600;
                                     let minutes = (remaining % 3600) / 60;
                                     let seconds = remaining % 60;
@@ -97,9 +95,7 @@ impl<'a> ItemSection<'a> {
                 )
                 .map(|s| format!("{} (NBLA)", s))
                 .unwrap_or("...".to_string());
-    
-                let rect = ui.max_rect().shrink(20.0);
-    
+            let rect = ui.max_rect().shrink(20.0);
                 ui.scope_builder(
                     egui::UiBuilder::new()
                         .max_rect(rect)

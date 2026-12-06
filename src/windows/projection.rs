@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use eframe::egui::{self, CentralPanel, Color32, Frame};
+use eframe::egui::{self, CentralPanel, Color32, CursorIcon, Frame};
 
 use crate::{
     libs::Chapter,
@@ -34,7 +34,7 @@ impl<'a> Projection<'a> {
                     };
                     sect.ui(ui, configs.font_size, indexes[1], logo, configs, || ());
                 }
-            });
+            }).response.on_hover_cursor(CursorIcon::None);
     }
 }
 

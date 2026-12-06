@@ -1,2 +1,5 @@
 /target
 /assets
+Cargo.lock
+.env
+/src/.env

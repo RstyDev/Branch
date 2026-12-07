@@ -4,7 +4,7 @@ use sqlx::{Pool, QueryBuilder, Sqlite};
 
 use crate::model::LyricType;
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 pub struct Song {
     id: Option<i64>,
     title: String,
@@ -208,10 +208,105 @@ impl Song {
 
         Ok(())
     }
-    // pub fn add_order(&mut self, lyric: LyricType) {
-    //     self.order.push(lyric);
-    // }
-    // pub fn clear_order(&mut self) {
-    //     self.order.clear();
-    // }
+    pub async fn update(&self, db: &Pool<Sqlite>) -> Result<(), String> {
+        let id = self.id.ok_or("Song has no ID")?;
+        let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+        // 1. Update song title
+        sqlx::query!("UPDATE songs SET title = ? WHERE id = ?", self.title, id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+
+        // 2. Delete existing lyrics and order
+        sqlx::query!("DELETE FROM song_lyrics WHERE song_id = ?", id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+
+        sqlx::query!("DELETE FROM song_order WHERE song_id = ?", id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+
+        // 3. Insert updated lyrics
+        if !self.lyrics.is_empty() {
+            let mut query = QueryBuilder::<Sqlite>::new(
+                "INSERT INTO song_lyrics (song_id, lyric_type, type_num, lyrics) ",
+            );
+
+            query.push_values(&self.lyrics, |mut b, (lyric_type, lyrics)| {
+                b.push_bind(id)
+                    .push_bind(lyric_type.string())
+                    .push_bind(lyric_type.num() as i64)
+                    .push_bind(lyrics);
+            });
+
+            query
+                .build()
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+
+        // 4. Insert updated order
+        if !self.order.is_empty() {
+            let mut query = QueryBuilder::<Sqlite>::new(
+                "INSERT INTO song_order (song_id, position, lyric_type, type_num) ",
+            );
+
+            query.push_values(
+                self.order.iter().enumerate(),
+                |mut b, (position, lyric_type)| {
+                    b.push_bind(id)
+                        .push_bind(position as i64)
+                        .push_bind(lyric_type.string())
+                        .push_bind(lyric_type.num() as i64);
+                },
+            );
+
+            query
+                .build()
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+
+        tx.commit().await.map_err(|e| e.to_string())?;
+
+        Ok(())
+    }
+    pub async fn delete(&mut self, db: &Pool<Sqlite>) -> Result<(), String> {
+        let id = self.id.ok_or("Song has no ID")?;
+
+        let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+
+        // 1. Delete lyrics
+        sqlx::query!("DELETE FROM song_lyrics WHERE song_id = ?", id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+
+        // 2. Delete order
+        sqlx::query!("DELETE FROM song_order WHERE song_id = ?", id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+
+        // 3. Delete song
+        let result = sqlx::query!("DELETE FROM songs WHERE id = ?", id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+
+        if result.rows_affected() == 0 {
+            return Err("Song not found".to_string());
+        }
+
+        tx.commit().await.map_err(|e| e.to_string())?;
+
+        self.id = None;
+
+        Ok(())
+    }
+
 }

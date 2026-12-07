@@ -1,14 +1,12 @@
 use eframe::egui;
 
 use crate::{
-    components::selectable_text,
-    db::AsyncState,
-    libs::Pool,
-    model::{SchItem, Schedule, Song},
+    components::selectable_text, db::AsyncState, libs::Pool, model::{SchItem, Schedule, Song}, windows::SongWindow,
 };
 
 pub struct SongsSection {
     state: AsyncState<Result<Vec<Song>, sqlx::Error>>,
+    pool: Option<Pool>,
 }
 
 impl SongsSection {
@@ -16,31 +14,23 @@ impl SongsSection {
         match pool {
             Ok(pool) => {
                 let (tx, rx) = tokio::sync::oneshot::channel();
-
-                let pool = pool.clone();
-
+                let pool2 = pool.clone();
                 let state = AsyncState::Loading(rx);
                 pool.rt.spawn(async move {
-                    let result = Song::get_all(&pool.db).await;
+                    let result = Song::get_all(&pool2.db).await;
                     // println!("{:#?}",result);
                     let _ = tx.send(result);
                 });
-                Self { state }
-            }
-            Err(_) => Self {
-                state: AsyncState::Idle,
+                Self { state, pool: Some(pool.to_owned()) }
+            },
+            Err(e) => {
+                println!("{}",e);
+                Self { state: AsyncState::Idle, pool: None }
             },
         }
+        
     }
-    pub fn ui(&mut self, ui: &mut egui::Ui, schedule: &mut Schedule) {
-        // println!(
-        //     "state: {}",
-        //     match &self.state {
-        //         AsyncState::Idle => "idle".to_string(),
-        //         AsyncState::Loading(_) => "loading".to_string(),
-        //         AsyncState::Ready(data) => format!("{:#?}", data),
-        //     }
-        // );
+    pub fn ui(&mut self, ui: &mut egui::Ui, schedule: &mut Schedule, song_window: &mut Option<SongWindow>) {
         match &mut self.state {
             AsyncState::Idle => {
                 println!("idle");
@@ -69,34 +59,43 @@ impl SongsSection {
             }
             AsyncState::Ready(result) => match result {
                 Ok(songs) => {
-                    for (i, song) in songs.into_iter().enumerate() {
-                        if selectable_text(
-                            ui,
-                            ui.make_persistent_id(("selectable_song_{}", i)),
-                            |ui| {
-                                ui.label(song.title());
-                            },
-                        )
-                        .on_hover_text("Doble click para agregar")
-                        .double_clicked()
-                        {
-                            schedule.items_mut().push(SchItem::Song {
-                                title: song.title().to_owned(),
-                                lyrics: song
-                                    .order
-                                    .iter()
-                                    .cloned()
-                                    .filter_map(|lyric_type| {
-                                        song.lyrics
-                                            .get(&lyric_type)
-                                            .map(|res| (lyric_type, res.to_owned()))
-                                    })
-                                    .collect::<Vec<_>>(),
-                            });
-                            // println!("clicked {}",song.title());
-                        }
-                        // ui.label(song.title());
-                    }
+                    egui::ScrollArea::vertical()
+                        .id_salt("songs_tab_scroll")
+                        .show(ui, |ui| {
+                            for (i, song) in songs.into_iter().enumerate() {
+                                let song_i =  selectable_text(
+                                    ui,
+                                    ui.make_persistent_id(("selectable_song_{}", i)),
+                                    |ui| {
+                                        ui.label(song.title());
+                                    },
+                                )
+                                .on_hover_text("Doble click para agregar");
+                                if song_i
+                                .double_clicked()
+                                {
+                                    schedule.items_mut().push(SchItem::Song {
+                                        title: song.title().to_owned(),
+                                        lyrics: song
+                                            .order
+                                            .iter()
+                                            .cloned()
+                                            .filter_map(|lyric_type| {
+                                                song.lyrics
+                                                    .get(&lyric_type)
+                                                    .map(|res| (lyric_type, res.to_owned()))
+                                            })
+                                            .collect::<Vec<_>>(),
+                                    });
+                                    // println!("clicked {}",song.title());
+                                }
+                                if song_i.middle_clicked() && let Some(pool) = &self.pool {
+
+                                    *song_window = Some(SongWindow::from_song(pool.clone(), song.clone()));
+                                }
+                                // ui.label(song.title());
+                            }
+                        });
                 }
 
                 Err(error) => {

@@ -21,7 +21,7 @@ use crate::{
         selection_to_string, write_json,
     },
     model::{BibleVerse, MenuOptions, SchItem, Schedule},
-    windows::{AddSong, ImagesSection, ItemSection, Projection, SongsSection},
+    windows::{SongWindow, ImagesSection, ItemSection, Projection, SongsSection},
 };
 
 pub const WHITE: Color32 = Color32::WHITE;
@@ -37,7 +37,7 @@ pub struct Branch {
     schedule: Schedule,
     indexes: [usize; 2],
     preview_indexes: [usize; 2],
-    add_song: Option<AddSong>,
+    add_song: Option<SongWindow>,
     songs_section: SongsSection,
     pool: Result<Pool, String>,
     fourth: FourthTab,
@@ -385,7 +385,7 @@ impl eframe::App for Branch {
                     });
                     match self.menu_options {
                         MenuOptions::DataBase => if ui.button("Agregar nueva canción").clicked() {
-                            self.add_song = Some(AddSong::new(self.pool.as_ref().unwrap().clone()));
+                            self.add_song = Some(SongWindow::new(self.pool.as_ref().unwrap().clone()));
                             // clicked = true;
                         },
                         MenuOptions::Schedule => {
@@ -428,16 +428,6 @@ impl eframe::App for Branch {
                                     ];
                                     if responses.iter().any(|r|r.lost_focus()) {selected = true;}
                                     if responses.iter().any(|r|r.clicked()) {clicked = true;}
-                                    // let hrs = ui.add(egui::DragValue::new(&mut time[0]).range(0..=23).speed(0.1).prefix("HH (24 hs): "),).on_hover_cursor(CursorIcon::Text);
-                                    // if hrs.has_focus() { selected = true; }
-                                    // if hrs.clicked() { clicked = true; }
-                                    // let mns = ui.add(egui::DragValue::new(&mut time[1]).range(0..=59).speed(0.1).prefix("mm: ")).on_hover_cursor(CursorIcon::Text);
-                                    // if mns.has_focus() { selected = true; }
-                                    // if mns.clicked() { clicked = true; }
-                                    // let secs = ui.add(egui::DragValue::new(&mut time[2]).range(0..=59).speed(0.1).prefix("ss: ")).on_hover_cursor(CursorIcon::Text);
-                                    // if secs.has_focus() { selected = true; }
-                                    // if secs.clicked() { clicked = true; }
-                                    // println!("=-=-={}",selected);
                                     if ui.button("Ok").clicked() {
                                         if let Some((time, texts)) = self.timer_selection.take() && let Some(time) = NaiveTime::from_hms_opt(time[0] as u32,time[1] as u32, time[2] as u32) {
                                             self.schedule.items_mut().push(SchItem::Timer { time, previous_text: texts[0].to_owned(), next_text: texts[1].to_owned() });
@@ -523,7 +513,7 @@ impl eframe::App for Branch {
                                                             .unwrap_or("...".to_string())
                                                         }
                                                         SchItem::Img(path, _) => {
-                                                            format!("Archivo: {}", path)
+                                                            format!("Archivo: {}", path.split("/").last().map(|s|s.split("\\").last()).flatten().unwrap_or(path))
                                                         }
                                                         SchItem::Song { title, .. } => {
                                                             format!("Canción: {}", title)
@@ -878,7 +868,8 @@ impl eframe::App for Branch {
                     match self.fourth {
                         FourthTab::Songs => {
                             ui.label(RichText::new("Canciones:").size(20.0).color(WHITE));
-                            self.songs_section.ui(ui, &mut self.schedule);
+                            let add = &mut self.add_song;
+                            self.songs_section.ui(ui, &mut self.schedule, &mut self.add_song);
                         }
                         FourthTab::Images => {
                             let files: Vec<(String, Arc<[u8]>)> = ui.ctx().input(|i|i.raw.dropped_files.clone())

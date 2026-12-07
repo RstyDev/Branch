@@ -6,15 +6,16 @@ use crate::{
     windows::BLACK,
 };
 
-pub struct AddSong {
+pub struct SongWindow {
     title: String,
     input: String,
     current_type: LyricType,
     song: Song,
     pool: Pool,
+    new: bool
 }
 
-impl AddSong {
+impl SongWindow {
     pub fn new(pool: Pool) -> Self {
         Self {
             pool,
@@ -22,6 +23,18 @@ impl AddSong {
             current_type: LyricType::default(),
             song: Song::default(),
             title: String::new(),
+            new: true,
+        }
+    }
+
+    pub fn from_song(pool: Pool, song: Song) -> Self {
+        Self {
+            title: song.title().to_owned(),
+            input: String::new(),
+            current_type: LyricType::default(),
+            song,
+            pool,
+            new: false,
         }
     }
 
@@ -38,9 +51,9 @@ impl AddSong {
             egui::pos2(rect.min.x, rect.min.y),
             egui::vec2(rect.width(), footer_height),
         );
-        let top_right = egui::Rect::from_min_size(
+        let selected_items_rect = egui::Rect::from_min_size(
             egui::pos2(rect.min.x + third_width, rect.min.y + footer_height),
-            egui::vec2(third_width * 2.0, half_height),
+            egui::vec2(third_width, half_height),
         );
         let bottom_middle = egui::Rect::from_min_size(
             egui::pos2(
@@ -53,12 +66,12 @@ impl AddSong {
             egui::pos2(rect.min.x, rect.min.y + half_height + footer_height),
             egui::vec2(third_width, half_height),
         );
-        let bottom_right = egui::Rect::from_min_size(
+        let in_order_rect = egui::Rect::from_min_size(
             egui::pos2(
                 rect.min.x + third_width + third_width,
-                rect.min.y + half_height + footer_height,
+                rect.min.y + footer_height,
             ),
-            egui::vec2(third_width, half_height),
+            egui::vec2(third_width, half_height * 2.0),
         );
         let footer = egui::Rect::from_min_size(
             egui::pos2(rect.min.x, rect.min.y + (half_height * 2.0) + footer_height),
@@ -79,37 +92,43 @@ impl AddSong {
             egui::ScrollArea::vertical()
                 .id_salt("available_song_sections")
                 .show(ui, |ui| {
-                    for (lyric, text) in &self.song.lyrics {
+                    let lyrics = self.song.lyrics.keys().cloned().collect::<Vec<_>>();
+                    for lyric in lyrics {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(lyric.complete()).color(BLACK));
 
                             if ui.button(">>").on_hover_text("Agregar sección").clicked() {
                                 self.song.order.push(lyric.clone());
                             }
-                            ui.label(
-                                RichText::new({
-                                    let mut parts = text.split("\n");
-                                    let mut result = String::new();
-                                    for i in 0..3 {
-                                        if let Some(part) = parts.next() {
-                                            if i != 0 {
-                                                result += "\n";
-                                            }
-                                            result += part;
+                            if ui.button("x").on_hover_text("Eliminar sección").clicked() {
+                                self.song.order.clear();
+                                println!(
+                                    "Removing from: {:#?}\nkey: {:#?}",
+                                    self.song.lyrics, lyric
+                                );
+                                self.song.lyrics.remove(&lyric);
+                            }
+                            if let Some(lyric) = self.song.lyrics.get(&lyric) {
+                                let mut parts = lyric.split("\n");
+                                let mut text = String::new();
+                                for i in 0..3 {
+                                    if let Some(part) = parts.next() {
+                                        if i != 0 {
+                                            text += "\n";
                                         }
+                                        text += part;
                                     }
-                                    if parts.next().is_some() {
-                                        result += "...";
-                                    }
-                                    result
-                                })
-                                .color(BLACK),
-                            );
+                                }
+                                if parts.next().is_some() {
+                                    text += "...";
+                                }
+                                ui.label(RichText::new(text).color(BLACK));
+                            }
                         });
                     }
                 });
         });
-        panel(ui, top_right, |ui| {
+        panel(ui, selected_items_rect, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("selected_song_sections")
                 .show(ui, |ui| {
@@ -204,7 +223,7 @@ impl AddSong {
                     });
                 });
         });
-        panel(ui, bottom_right, |ui| {
+        panel(ui, in_order_rect, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("scrollable_lyrics")
                 .show(ui, |ui| {
@@ -242,10 +261,27 @@ impl AddSong {
                     self.song.title(),
                     self.song.lyrics
                 );
-                if let Err(e) = self.pool.rt.block_on(self.song.save(&self.pool.db)) {
-                    println!("{}", e);
+                if self.new {
+                    if let Err(e) = self.pool.rt.block_on(self.song.save(&self.pool.db)) {
+                        println!("{}", e);
+                    } else {
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
                 } else {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    if let Err(e) = self.pool.rt.block_on(self.song.update(&self.pool.db)) {
+                        println!("{}", e);
+                    } else {
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                }
+            }
+            if !self.new {
+                if ui.button("Eliminar").clicked() {
+                    if let Err(e) = self.pool.rt.block_on(self.song.delete(&self.pool.db)) {
+                        println!("{}", e);
+                    } else {
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
                 }
             }
         });

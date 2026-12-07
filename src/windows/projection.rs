@@ -34,7 +34,9 @@ impl<'a> Projection<'a> {
                     };
                     sect.ui(ui, configs.font_size, indexes[1], logo, configs, || ());
                 }
-            }).response.on_hover_cursor(CursorIcon::None);
+            })
+            .response
+            .on_hover_cursor(CursorIcon::None);
     }
 }
 

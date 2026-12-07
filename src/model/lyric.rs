@@ -1,6 +1,8 @@
 use std::cmp::Ordering;
 
-#[derive(Clone, Debug, Hash, Copy)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Hash, Copy, Serialize, Deserialize)]
 pub enum LyricType {
     PreChorus(u8),
     Chorus(u8),
@@ -33,8 +35,8 @@ impl PartialOrd for LyricType {
             (LyricType::Verse(_), _) => Some(Ordering::Less),
             (LyricType::PreChorus(_), LyricType::Verse(_)) => Some(Ordering::Greater),
             (LyricType::PreChorus(_),_) => Some(Ordering::Less),
-            (LyricType::Chorus(_),LyricType::Verse(_))|(LyricType::Chorus(_),LyricType::PreChorus(_)) | (LyricType::Chorus(_),LyricType::Verse(_)) => Some(Ordering::Greater),
             (LyricType::Chorus(_), LyricType::Bridge(_)) => Some(Ordering::Less),
+            (LyricType::Chorus(_),_) => Some(Ordering::Greater),
             (LyricType::Bridge(_),_) => Some(Ordering::Greater),
         }
     }
@@ -66,18 +68,16 @@ impl Ord for LyricType {
             {
                 Ordering::Equal
             }
-            (LyricType::Verse(_), LyricType::Verse(_)) => Ordering::Equal,
-            (LyricType::Chorus(_), LyricType::Chorus(_)) => Ordering::Equal,
-            (LyricType::Bridge(_), LyricType::Bridge(_)) => Ordering::Equal,
-            (LyricType::PreChorus(_), LyricType::PreChorus(_)) => Ordering::Equal,
-            (LyricType::Verse(_), _) => {
-                Ordering::Less
-            }
+            (LyricType::Verse(_), LyricType::Verse(_)) 
+            | (LyricType::Chorus(_), LyricType::Chorus(_)) 
+            | (LyricType::Bridge(_), LyricType::Bridge(_)) 
+            | (LyricType::PreChorus(_), LyricType::PreChorus(_)) => Ordering::Equal,
+            (LyricType::Verse(_), _) => Ordering::Less,
             (LyricType::PreChorus(_), LyricType::Verse(_)) => Ordering::Greater,
             (LyricType::PreChorus(_), _) => Ordering::Less,
-            (LyricType::Chorus(_), LyricType::Verse(_)) | (LyricType::Chorus(_), LyricType::PreChorus(_)) => Ordering::Greater,
             (LyricType::Chorus(_), LyricType::Bridge(_)) => Ordering::Less,
-            (LyricType::Bridge(_), LyricType::Chorus(_)) | (Self::Bridge(_), Self::Verse(_)) | (Self::Bridge(_), Self::PreChorus(_)) => {
+            (LyricType::Chorus(_), _) => Ordering::Greater,
+            (LyricType::Bridge(_), _) => {
                 Ordering::Greater
             }
         }

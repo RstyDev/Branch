@@ -5,3 +5,9 @@ pub enum AsyncState<T> {
     Loading(oneshot::Receiver<T>),
     Ready(T),
 }
+
+pub enum AsyncStateNRec<T> {
+    Idle,
+    Loading,
+    Ready(T),
+}

@@ -15,13 +15,10 @@ use std::{
 };
 
 use crate::{
-    components::custom_button,
-    libs::{
+    components::custom_button, libs::{
         Chapter, Pool, VerseRange, extract_chapters, load_image_paths, parse_reference,
         selection_to_string, write_json,
-    },
-    model::{BibleVerse, MenuOptions, SchItem, Schedule},
-    windows::{SongWindow, ImagesSection, ItemSection, Projection, SongsSection},
+    }, model::{BibleVerse, MenuOptions, SchItem, Schedule, ScheduleJson}, windows::{ImagesSection, ItemSection, Projection, SongWindow, SongsSection},
 };
 
 pub const WHITE: Color32 = Color32::WHITE;
@@ -54,6 +51,7 @@ pub struct Branch {
     timer_selection: Option<([u8; 3], [String; 2])>,
     menu_options: MenuOptions,
     direct_curtain: Option<u8>,
+    schedule_json: ScheduleJson,
     // time: [u8; 3],
     // timer_messages: [String; 2],
 }
@@ -120,7 +118,7 @@ impl Branch {
                 None
             }
         };
-        let configs: Configs = file
+        let (configs,schedule): (Configs,ScheduleJson) = file
             .map(|f| serde_json::from_reader(f).ok())
             .flatten()
             .unwrap_or_default();
@@ -161,13 +159,13 @@ impl Branch {
 
         let images = load_image_paths();
 
-        let schedule = Schedule::new(vec![]);
+        // let schedule = Schedule::new(vec![]);
 
         Self {
             // name,
             projection: project,
             projection_position,
-            schedule,
+            schedule: Schedule::from_json(&schedule, &images, &songs_section),
             pool,
             songs_section,
             preview_indexes: [0, 0],
@@ -189,6 +187,7 @@ impl Branch {
             timer_selection: None,
             menu_options: Default::default(),
             direct_curtain: None,
+            schedule_json: schedule,
             // time: [0, 0, 0],
             // timer_messages: [String::new(),String::new()],
         }
@@ -233,7 +232,7 @@ impl eframe::App for Branch {
     fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
         if ui.input(|i| i.viewport().close_requested()) {
             if let Ok(pool) = &self.pool {
-                let conf = self.configs.clone();
+                let conf = (self.configs.clone(),self.schedule.to_json());
                 pool.rt.spawn(async move {
                     if let Err(e) = write_json(CONF_PATH, &conf) {
                         println!("{:#?}", e);
@@ -868,8 +867,7 @@ impl eframe::App for Branch {
                     match self.fourth {
                         FourthTab::Songs => {
                             ui.label(RichText::new("Canciones:").size(20.0).color(WHITE));
-                            let add = &mut self.add_song;
-                            self.songs_section.ui(ui, &mut self.schedule, &mut self.add_song);
+                            self.songs_section.ui(ui, &mut self.schedule, &mut self.add_song, &self.schedule_json, self.images_section.images());
                         }
                         FourthTab::Images => {
                             let files: Vec<(String, Arc<[u8]>)> = ui.ctx().input(|i|i.raw.dropped_files.clone())
@@ -969,9 +967,9 @@ impl eframe::App for Branch {
                 egui::UiBuilder::new().max_rect(rects[5].shrink(padding)),
                 |ui| {
                     ui.label(RichText::new("Preview:").size(20.0).color(WHITE));
-                    if let Some(item) = self.schedule.items_mut().get_mut(self.preview_indexes[0]).cloned() {
+                    // if let Some(item) = self.schedule.items_mut().get_mut(self.preview_indexes[0]).cloned() {
                         let mut sect = ItemSection {
-                            item,
+                            item: self.schedule.items_mut().get_mut(self.preview_indexes[0]).cloned(),
                             overlay: [0.0, 0.0],
                             bible: &self.bible,
                         };
@@ -989,16 +987,16 @@ impl eframe::App for Branch {
                                 self.schedule.items_mut().remove(self.preview_indexes[0]);
                             }
                         );
-                    }
+                    // }
                 },
             );
             ui.scope_builder(
                 egui::UiBuilder::new().max_rect(rects[6].shrink(padding)),
                 |ui| {
                     ui.label(RichText::new("Live:").size(20.0).color(WHITE));
-                    if let Some(item) = self.schedule.items_mut().get(self.indexes[0]).cloned() {
+                    // if let Some(item) = self.schedule.items_mut().get(self.indexes[0]).cloned() {
                         let mut sect = ItemSection {
-                            item,
+                            item: self.schedule.items_mut().get(self.indexes[0]).cloned(),
                             overlay: self.opacity,
                             bible: &self.bible,
                         };
@@ -1015,7 +1013,7 @@ impl eframe::App for Branch {
                                 self.schedule.items_mut().remove(self.indexes[0]);
                             }
                         );
-                    }
+                    // }
                 },
             );
         });

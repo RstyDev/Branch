@@ -1,9 +1,11 @@
+use std::sync::Arc;
+
 use eframe::egui;
 
 use crate::{
-    components::selectable_text, db::AsyncState, libs::Pool, model::{SchItem, Schedule, Song}, windows::SongWindow,
+    components::selectable_text, db::AsyncState, libs::Pool, model::{SchItem, Schedule, ScheduleJson, Song}, windows::SongWindow,
 };
-
+// #[derive(Clone)]
 pub struct SongsSection {
     state: AsyncState<Result<Vec<Song>, sqlx::Error>>,
     pool: Option<Pool>,
@@ -30,7 +32,7 @@ impl SongsSection {
         }
         
     }
-    pub fn ui(&mut self, ui: &mut egui::Ui, schedule: &mut Schedule, song_window: &mut Option<SongWindow>) {
+    pub fn ui(&mut self, ui: &mut egui::Ui, schedule: &mut Schedule, song_window: &mut Option<SongWindow>, json: &ScheduleJson, images: &Vec<(String, Arc<[u8]>)>) {
         match &mut self.state {
             AsyncState::Idle => {
                 println!("idle");
@@ -41,6 +43,7 @@ impl SongsSection {
                 match rx.try_recv() {
                     Ok(result) => {
                         self.state = AsyncState::Ready(result);
+                        *schedule = Schedule::from_json(json, images, &self);
                         println!("received");
                         ui.request_repaint();
                     }
@@ -104,9 +107,12 @@ impl SongsSection {
             },
         }
         // ui.label(
-        //     RichText::new("SONGS SECTION")
-        //         .background_color(Color32::RED)
-        //         .size(30.0),
-        // );
-    }
+            //     RichText::new("SONGS SECTION")
+            //         .background_color(Color32::RED)
+            //         .size(30.0),
+            // );
+        }
+        pub fn state(&self) -> &AsyncState<Result<Vec<Song>, sqlx::Error>>{
+            &self.state
+        }
 }

@@ -18,6 +18,9 @@ impl ImagesSection {
     // pub fn images(&self) -> &Vec<(String, Arc<[u8]>)> {
     //     &self.images
     // }
+    pub fn images(&self) -> &Vec<(String, Arc<[u8]>)> {
+        &self.images
+    }
     pub fn add(&mut self, mut images: Vec<(String, Arc<[u8]>)>) {
         self.images.reserve(images.len());
         self.images.append(&mut images);

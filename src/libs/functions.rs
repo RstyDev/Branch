@@ -223,7 +223,7 @@ pub fn extract_chapters(html: &str, map: &mut Vec<(String, Vec<Chapter>)>) {
     let title_selector = Selector::parse("p.cn").unwrap();
 
     for chapter in document.select(&chapter_selector) {
-        let id = chapter.value().attr("id").unwrap_or_default().to_string();
+        // let id = chapter.value().attr("id").unwrap_or_default().to_string();
 
         let title = chapter
             .select(&title_selector)
@@ -231,17 +231,17 @@ pub fn extract_chapters(html: &str, map: &mut Vec<(String, Vec<Chapter>)>) {
             .map(element_text)
             .unwrap_or_default();
 
-        let is_it = title.eq("Mateo 2");
+        // let is_it = title.eq("Mateo 2");
 
-        let number = match title
-            .split(" ")
-            .last()
-            .map(|s| s.parse::<u8>().ok())
-            .flatten()
-        {
-            Some(n) => n,
-            None => 0,
-        };
+        // let number = match title
+        //     .split(" ")
+        //     .last()
+        //     .map(|s| s.parse::<u8>().ok())
+        //     .flatten()
+        // {
+        //     Some(n) => n,
+        //     None => 0,
+        // };
 
         let title = title
             .rsplit_once(' ')
@@ -253,9 +253,9 @@ pub fn extract_chapters(html: &str, map: &mut Vec<(String, Vec<Chapter>)>) {
         // Normalizar únicamente los spans ccust2 y sm
         let chapter_html = chapter.html();
 
-        let normalized_html = chapter_html
-            .replace(r#"<span class="ccust2">"#, "")
-            .replace(r#"<span class="sm">"#, "");
+        // let normalized_html = chapter_html
+        //     .replace(r#"<span class="ccust2">"#, "")
+        //     .replace(r#"<span class="sm">"#, "");
 
         // Eliminar los cierres correspondientes requiere hacerlo
         // sin afectar los demás spans, por lo que usamos regex.
@@ -274,13 +274,13 @@ pub fn extract_chapters(html: &str, map: &mut Vec<(String, Vec<Chapter>)>) {
             .next()
             .unwrap();
 
-        let verses = extract_verses_from_chapter(normalized_chapter, is_it);
+        let verses = extract_verses_from_chapter(normalized_chapter);
 
-        if is_it {
-            println!("Mateo2:");
-        }
+        // if is_it {
+        //     println!("Mateo2:");
+        // }
 
-        let chapter = Chapter { id, number, verses };
+        let chapter = Chapter { verses };
 
         if !title.is_empty() {
             if let Some((_, chapters)) = map
@@ -295,15 +295,15 @@ pub fn extract_chapters(html: &str, map: &mut Vec<(String, Vec<Chapter>)>) {
     }
 }
 
-fn extract_verses_from_chapter(chapter: ElementRef<'_>, is_it: bool) -> Vec<Verse> {
+fn extract_verses_from_chapter(chapter: ElementRef<'_>) -> Vec<Verse> {
     let mut verses = Vec::new();
     let mut current_verse: Option<Verse> = None;
 
 
     for node in chapter.descendants() {
-        if is_it {
-            println!("Value: {:#?}",node.value());
-        }
+        // if is_it {
+        //     println!("Value: {:#?}",node.value());
+        // }
         // Detectamos el comienzo de un nuevo versículo.
         if let Some(element) = ElementRef::wrap(node) {
             if is_verse_marker(element) {
@@ -458,8 +458,8 @@ impl Verse {
 
 #[derive(Debug, Clone)]
 pub struct Chapter {
-    id: String,
-    number: u8,
+    // id: String,
+    // number: u8,
     verses: Vec<Verse>,
 }
 

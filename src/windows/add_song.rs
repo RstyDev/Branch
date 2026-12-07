@@ -1,9 +1,7 @@
-use eframe::egui::{self, ComboBox, FontFamily, RichText, TextBuffer};
+use eframe::egui::{self, Color32, ComboBox, FontFamily, Id, RichText, TextBuffer};
 
 use crate::{
-    libs::Pool,
-    model::{LyricType, Song},
-    windows::BLACK,
+    components::custom_button, libs::Pool, model::{LyricType, Song}, windows::{BLACK, WHITE},
 };
 
 pub struct SongWindow {
@@ -12,7 +10,8 @@ pub struct SongWindow {
     current_type: LyricType,
     song: Song,
     pool: Pool,
-    new: bool
+    new: bool,
+    error: Option<String>
 }
 
 impl SongWindow {
@@ -24,6 +23,7 @@ impl SongWindow {
             song: Song::default(),
             title: String::new(),
             new: true,
+            error: None,
         }
     }
 
@@ -35,6 +35,7 @@ impl SongWindow {
             song,
             pool,
             new: false,
+            error: None,
         }
     }
 
@@ -86,6 +87,9 @@ impl SongWindow {
                         .font(egui::FontId::proportional(20.0)),
                 )
                 .labelled_by(title.id);
+                if let Some(error) = self.error.as_ref() {
+                    ui.label(RichText::new(error).size(20.0).color(Color32::RED));
+                }
             });
         });
         panel(ui, top_left, |ui| {
@@ -167,13 +171,36 @@ impl SongWindow {
                 });
         });
         panel(ui, bottom_left, |ui| {
-            ComboBox::from_label("Sección")
-                .selected_text(self.current_type.string())
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.current_type, LyricType::Verse(0), "Verse");
-                    ui.selectable_value(&mut self.current_type, LyricType::Chorus(0), "Chorus");
-                    ui.selectable_value(&mut self.current_type, LyricType::Bridge(0), "Bridge");
-                });
+            ui.horizontal(|ui|{
+                if custom_button(ui, Id::unique("song_window_verse"), self.current_type == LyricType::Verse(0), |ui|{
+                    ui.label(RichText::new("Verse").color(WHITE));
+                }).clicked() {
+                    self.current_type = LyricType::Verse(0);
+                }
+                if custom_button(ui, Id::unique("song_window_pre_chorus"), self.current_type == LyricType::PreChorus(0), |ui|{
+                    ui.label(RichText::new("Pre Chorus").color(WHITE));
+                }).clicked() {
+                    self.current_type = LyricType::PreChorus(0);
+                }
+                if custom_button(ui, Id::unique("song_window_chorus"), self.current_type == LyricType::Chorus(0), |ui|{
+                    ui.label(RichText::new("Chorus").color(WHITE));
+                }).clicked() {
+                    self.current_type = LyricType::Chorus(0);
+                }
+                if custom_button(ui, Id::unique("song_window_bridge"), self.current_type == LyricType::Bridge(0), |ui|{
+                    ui.label(RichText::new("Bridge").color(WHITE));
+                }).clicked() {
+                    self.current_type = LyricType::Bridge(0);
+                }
+            });
+            
+            // ComboBox::from_label("Sección")
+            //     .selected_text(self.current_type.string())
+            //     .show_ui(ui, |ui| {
+            //         ui.selectable_value(&mut self.current_type, LyricType::Verse(0), "Verse");
+            //         ui.selectable_value(&mut self.current_type, LyricType::Chorus(0), "Chorus");
+            //         ui.selectable_value(&mut self.current_type, LyricType::Bridge(0), "Bridge");
+            //     });
             let input = ui.label("Lyrics:");
             ui.horizontal(|ui| {
                 ui.text_edit_multiline(&mut self.input)
@@ -188,7 +215,7 @@ impl SongWindow {
                     // println!("current count: {}", count);
                     self.song
                         .add_lyrics(self.current_type.with(count), self.input.take());
-                    self.song.order.clear();
+                    // self.song.order.clear();
                     self.current_type = LyricType::Verse(0);
                 }
             });
@@ -254,31 +281,35 @@ impl SongWindow {
                 });
         });
         ui.scope_builder(egui::UiBuilder::new().max_rect(footer), |ui| {
-            if ui.button("Guardar").clicked() && !self.title.is_empty() {
-                self.song.set_title(self.title.take());
-                println!(
-                    "Saving song: {} with lyrics: \n{:#?}",
-                    self.song.title(),
-                    self.song.lyrics
-                );
-                if self.new {
-                    if let Err(e) = self.pool.rt.block_on(self.song.save(&self.pool.db)) {
-                        println!("{}", e);
+            if ui.button("Guardar").clicked() {
+                if !self.title.is_empty() {
+                    self.song.set_title(self.title.take());
+                    println!(
+                        "Saving song: {} with lyrics: \n{:#?}",
+                        self.song.title(),
+                        self.song.lyrics
+                    );
+                    if self.new {
+                        if let Err(e) = self.pool.rt.block_on(self.song.save(&self.pool.db)) {
+                            self.error = Some(e);
+                        } else {
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
                     } else {
-                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        if let Err(e) = self.pool.rt.block_on(self.song.update(&self.pool.db)) {
+                            self.error = Some(e);
+                        } else {
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
                     }
                 } else {
-                    if let Err(e) = self.pool.rt.block_on(self.song.update(&self.pool.db)) {
-                        println!("{}", e);
-                    } else {
-                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
+                    self.error = Some(String::from("Agregar el título a la canción para guardar"));
                 }
             }
             if !self.new {
                 if ui.button("Eliminar").clicked() {
                     if let Err(e) = self.pool.rt.block_on(self.song.delete(&self.pool.db)) {
-                        println!("{}", e);
+                        self.error = Some(e);
                     } else {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     }

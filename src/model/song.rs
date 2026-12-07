@@ -98,55 +98,66 @@ impl Song {
     //     Ok(Some(song))
     // }
     pub async fn get_all(pool: &Pool<Sqlite>) -> Result<Vec<Song>, sqlx::Error> {
-        let rows = sqlx::query!(
-            r#"
+    let rows = sqlx::query!(
+        r#"
         SELECT
             s.id AS "song_id!",
             s.title AS "title!",
-            so.lyric_type AS "lyric_type?",
-            so.type_num AS "type_num?",
-            so.position AS "position?",
+            sl.lyric_type AS "lyric_type?",
+            sl.type_num AS "type_num?",
             sl.lyrics AS "lyrics?"
         FROM songs s
-        LEFT JOIN song_order so
-            ON so.song_id = s.id
         LEFT JOIN song_lyrics sl
             ON sl.song_id = s.id
-            AND sl.lyric_type = so.lyric_type
-            AND sl.type_num = so.type_num
-        ORDER BY s.id, so.position
+        ORDER BY s.id
         "#
-        )
-        .fetch_all(pool)
-        .await?;
+    )
+    .fetch_all(pool)
+    .await?;
 
-        let mut songs = BTreeMap::new();
+    let order_rows = sqlx::query!(
+        r#"
+        SELECT song_id, lyric_type, type_num
+        FROM song_order
+        ORDER BY song_id, position
+        "#
+    )
+    .fetch_all(pool)
+    .await?;
 
-        for row in rows {
-            let song = songs.entry(row.song_id).or_insert_with(|| Song {
-                id: Some(row.song_id),
-                title: row.title,
-                lyrics: BTreeMap::new(),
-                order: Vec::new(),
-            });
+    let mut songs = BTreeMap::new();
 
-            let (Some(lyric_type), Some(type_num)) = (row.lyric_type, row.type_num) else {
-                continue;
-            };
+    for row in rows {
+        let song = songs.entry(row.song_id).or_insert_with(|| Song {
+            id: Some(row.song_id),
+            title: row.title,
+            lyrics: BTreeMap::new(),
+            order: Vec::new(),
+        });
 
-            let key = LyricType::from_desc(lyric_type, type_num as u8);
+        let (Some(lyric_type), Some(type_num)) = (row.lyric_type, row.type_num) else {
+            continue;
+        };
 
-            // Los lyrics se guardan una sola vez
-            if let Some(lyrics) = row.lyrics {
-                song.lyrics.entry(key.clone()).or_insert(lyrics);
-            }
+        let key = LyricType::from_desc(lyric_type, type_num as u8);
 
-            // El order sí conserva las repeticiones
+        if let Some(lyrics) = row.lyrics {
+            song.lyrics.insert(key, lyrics);
+        }
+    }
+
+    for row in order_rows {
+        if let Some(song) = songs.get_mut(&row.song_id) {
+            let key = LyricType::from_desc(row.lyric_type, row.type_num as u8);
             song.order.push(key);
         }
-
-        Ok(songs.into_values().collect())
     }
+
+    let mut result: Vec<Song> = songs.into_values().collect();
+    result.sort_by(|a, b| a.title.cmp(&b.title));
+
+    Ok(result)
+}
     pub async fn save(&mut self, db: &Pool<Sqlite>) -> Result<(), String> {
         let mut tx = db.begin().await.map_err(|e| e.to_string())?;
         let q = sqlx::query!("insert into songs (title) values (?)", self.title)

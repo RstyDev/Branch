@@ -220,7 +220,6 @@ pub fn extract_chapters(html: &str, map: &mut Vec<(String, Vec<Chapter>)>) {
     let document = Html::parse_document(html);
 
     let chapter_selector = Selector::parse("div.chapter").unwrap();
-
     let title_selector = Selector::parse("p.cn").unwrap();
 
     for chapter in document.select(&chapter_selector) {
@@ -231,7 +230,8 @@ pub fn extract_chapters(html: &str, map: &mut Vec<(String, Vec<Chapter>)>) {
             .next()
             .map(element_text)
             .unwrap_or_default();
-        // println!("Chapter: {}",title);
+
+        let is_it = title.eq("Mateo 2");
 
         let number = match title
             .split(" ")
@@ -242,6 +242,7 @@ pub fn extract_chapters(html: &str, map: &mut Vec<(String, Vec<Chapter>)>) {
             Some(n) => n,
             None => 0,
         };
+
         let title = title
             .rsplit_once(' ')
             .map(|(before, _)| before)
@@ -249,11 +250,42 @@ pub fn extract_chapters(html: &str, map: &mut Vec<(String, Vec<Chapter>)>) {
             .trim()
             .to_string();
 
-        let verses = extract_verses_from_chapter(chapter);
+        // Normalizar únicamente los spans ccust2 y sm
+        let chapter_html = chapter.html();
+
+        let normalized_html = chapter_html
+            .replace(r#"<span class="ccust2">"#, "")
+            .replace(r#"<span class="sm">"#, "");
+
+        // Eliminar los cierres correspondientes requiere hacerlo
+        // sin afectar los demás spans, por lo que usamos regex.
+        let re = regex::Regex::new(
+            r#"<span class="(?:ccust2|sm)">(.*?)</span>"#
+        ).unwrap();
+
+        let normalized_html = re.replace_all(
+            &chapter_html,
+            "$1"
+        );
+
+        let normalized_document = Html::parse_fragment(&normalized_html);
+        let normalized_chapter = normalized_document
+            .select(&chapter_selector)
+            .next()
+            .unwrap();
+
+        let verses = extract_verses_from_chapter(normalized_chapter, is_it);
+
+        if is_it {
+            println!("Mateo2:");
+        }
 
         let chapter = Chapter { id, number, verses };
+
         if !title.is_empty() {
-            if let Some((_, chapters)) = map.iter_mut().find(|(book_title, _)| book_title == &title)
+            if let Some((_, chapters)) = map
+                .iter_mut()
+                .find(|(book_title, _)| book_title == &title)
             {
                 chapters.push(chapter);
             } else {
@@ -261,42 +293,17 @@ pub fn extract_chapters(html: &str, map: &mut Vec<(String, Vec<Chapter>)>) {
             }
         }
     }
-    // document
-    //     .select(&chapter_selector)
-    //     .map(|chapter| {
-    //         let id = chapter
-    //             .value()
-    //             .attr("id")
-    //             .unwrap_or_default()
-    //             .to_string();
-
-    //         let title = chapter
-    //             .select(&title_selector)
-    //             .next()
-    //             .map(element_text)
-    //             .unwrap_or_default();
-    //         // println!("Chapter: {}",title);
-    //         let number = match title.split(" ").last().map(|s|s.parse::<u8>().ok()).flatten(){
-    //             Some(n) => n,
-    //             None => 0,
-    //         };
-
-    //         let verses = extract_verses_from_chapter(chapter);
-
-    //         Chapter {
-    //             id,
-    //             number,
-    //             verses,
-    //         }
-    //     })
-    //     .collect();
 }
 
-fn extract_verses_from_chapter(chapter: ElementRef<'_>) -> Vec<Verse> {
+fn extract_verses_from_chapter(chapter: ElementRef<'_>, is_it: bool) -> Vec<Verse> {
     let mut verses = Vec::new();
     let mut current_verse: Option<Verse> = None;
 
+
     for node in chapter.descendants() {
+        if is_it {
+            println!("Value: {:#?}",node.value());
+        }
         // Detectamos el comienzo de un nuevo versículo.
         if let Some(element) = ElementRef::wrap(node) {
             if is_verse_marker(element) {
